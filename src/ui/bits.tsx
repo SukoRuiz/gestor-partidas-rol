@@ -1,0 +1,63 @@
+/* Piezas pequeñas de interfaz. */
+import type { ComponentChildren } from 'preact';
+import { initials } from '@/domain/text';
+import { Icon, type IconName } from './Icon';
+
+export function Chip({ color, children, tone }: { color?: string; children: ComponentChildren; tone?: 'ok' | 'muted' | 'danger' }) {
+  return (
+    <span class={`chip ${tone ? `chip-${tone}` : ''}`}>
+      {color && <i class="chip-dot" style={{ background: color }} />}
+      {children}
+    </span>
+  );
+}
+
+export function Avatar({ name, color, size = 40 }: { name: string; color?: string; size?: number }) {
+  return (
+    <span class="avatar" style={{ width: `${size}px`, height: `${size}px`, background: color, fontSize: `${Math.round(size * 0.38)}px` }} aria-hidden="true">
+      {initials(name)}
+    </span>
+  );
+}
+
+export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ComponentChildren }) {
+  return (
+    <div class="empty">
+      <Icon name={icon} size={36} />
+      <h3>{title}</h3>
+      {children && <div class="muted">{children}</div>}
+    </div>
+  );
+}
+
+export function IconButton({ icon, label, onClick, disabled, danger }: {
+  icon: IconName; label: string; onClick: () => void; disabled?: boolean; danger?: boolean;
+}) {
+  return (
+    <button type="button" class={`icon-btn ${danger ? 'icon-btn-danger' : ''}`} title={label} aria-label={label}
+      disabled={disabled} onClick={onClick}>
+      <Icon name={icon} size={18} />
+    </button>
+  );
+}
+
+/** Cabecera de página: título, subtítulo, chips y acciones. */
+export function PageHeader({ title, sub, chips, actions, back }: {
+  title: string; sub?: ComponentChildren; chips?: ComponentChildren; actions?: ComponentChildren; back?: string;
+}) {
+  return (
+    <header class="page-header">
+      <div class="page-header-main">
+        {back && <a class="back" href={back}><Icon name="back" size={18} />Volver</a>}
+        {chips && <div class="row wrap">{chips}</div>}
+        <h1>{title}</h1>
+        {sub && <div class="muted">{sub}</div>}
+      </div>
+      {actions && <div class="row wrap">{actions}</div>}
+    </header>
+  );
+}
+
+export function Loading() {
+  return <div class="loading" aria-busy="true"><span class="spinner" />Cargando…</div>;
+}

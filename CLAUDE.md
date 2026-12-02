@@ -19,14 +19,20 @@ El usuario no programa: Claude desarrolla y mantiene el proyecto. Explicar en es
 - Librerías desde npm, no desde CDNs.
 - Permisos: los hace cumplir la base de datos (reglas de Firestore en `firebase/`), no solo la interfaz. Ver `docs/04-roles-permisos.md`.
 - Saltos de línea LF (`.gitattributes`).
+- Preact 11 no añade `px` a los números en `style`: escribir `'40px'`, no `40`.
+- Datos personales (correos, nombres reales) nunca en el repo, que es público: solo en `scripts/migration/entrada/` (ignorada) y en la base de datos.
 
 ## Comandos
 Node está en `C:\Program Files\nodejs` y puede no estar en el PATH de bash: `export PATH="/c/Program Files/nodejs:$PATH"`.
 
 - `npm run dev` · `npm run build` (comprueba tipos y compila) · `npm test`
 - `npm run test:rules`: pruebas de las reglas de Firestore con el emulador. Necesita Java 21+: `export PATH="/c/Program Files/Java/jdk-23/bin:$PATH"` (el `java` por defecto del PC es la 11). Emulador en el puerto 8181 (el 8080 está ocupado en este PC).
+- `npm run e2e`: la app completa con los emuladores (Auth + Firestore + reglas), datos ficticios y el recorrido
+  `scripts/smoke.mjs` en Edge sin ventana. Necesita Java 23 en el PATH. Al añadir pantallas, ampliar el recorrido.
+- `VITE_BACKEND=memory npx vite`: la app con datos ficticios en memoria (sin Firebase; rol con `VITE_DEMO_ROLE`).
+  Vite no deja arrancar dos servidores del mismo proyecto a la vez: parar el anterior.
 - Al cambiar `firebase/firestore.rules`: añadir o ajustar pruebas en `firebase/rules.test.ts`.
-- Antes de dar algo por terminado: `npm run build` y `npm test` sin errores.
+- Antes de dar algo por terminado: `npm run build`, `npm test` y, si toca pantallas o datos, `npm run e2e` sin errores.
 
 ## Git
 - Rama `main`; publicación automática en GitHub Pages con cada push (cuando exista el workflow).

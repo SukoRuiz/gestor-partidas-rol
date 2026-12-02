@@ -13,6 +13,8 @@ export type Backend = 'firebase';
 
 export const config = {
   backend: (env.VITE_BACKEND ?? 'firebase') as Backend,
+  /** Solo en desarrollo: usar los emuladores locales de Firebase (npm run e2e). */
+  useEmulators: import.meta.env.DEV && env.VITE_FIREBASE_EMULATORS === '1',
   firebase: {
     apiKey: env.VITE_FIREBASE_API_KEY ?? 'AIzaSyDcNy_8iY5vWNJcflHkoBPYHTiy-9kNar8',
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? 'gestor-partidas-rol.firebaseapp.com',

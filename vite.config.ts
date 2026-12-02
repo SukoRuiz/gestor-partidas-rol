@@ -9,7 +9,7 @@ export default defineConfig({
   base: './',
   plugins: [preact()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  build: { outDir: 'dist', sourcemap: true },
+  build: { outDir: 'dist', sourcemap: true, chunkSizeWarningLimit: 800 }, // Firebase ocupa ~650 kB (190 kB comprimido)
   // Pruebas de la lógica (npm test). Las de reglas de Firestore van aparte (npm run test:rules).
   test: { include: ['src/**/*.test.{ts,tsx}'] },
 });

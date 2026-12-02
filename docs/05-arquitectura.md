@@ -30,23 +30,27 @@ Requisitos para trabajar en local: Node.js (instalado en `C:\Program Files\nodej
 └───────────────────────────────────────────────┘
 ```
 
-**Regla de oro:** solo `src/data/adapters/*` importa Firebase. El resto de la app habla con interfaces:
+**Regla de oro:** solo `src/data/adapters/*` importa Firebase. El resto de la app habla con las
+interfaces de `src/data/types.ts` (resumen):
 
 ```ts
 interface Repo<T> {
-  list(filter?): Promise<T[]>;
-  get(id): Promise<T | null>;
-  create(data): Promise<T>;
-  update(id, patch): Promise<void>;
-  remove(id): Promise<void>;
-  watch?(filter, cb): Unsubscribe;   // cambios en tiempo real, si el backend lo permite
+  list(filter?); get(id); create(data, id?); set(id, data);
+  update(id, patch);          // un campo con valor undefined se quita
+  remove(id); newId();
+  watch(cb, onError, filter?); watchOne(id, cb, onError);   // cambios en tiempo real
 }
-interface AuthService { current(); signIn(); signOut(); onChange(cb); }
-interface ImageStore  { put(key, blob): Promise<string>; get(key): Promise<string | null>; remove(key); }
+interface AuthService { onChange(cb); signIn(); signOut(); }
+interface Backend { name; auth; repos: { users, games, players, playerNotes, groups, config, … }; batch(ops) }
+// (fase 4) ImageStore { put(key, blob); get(key); remove(key) }
 ```
 
-Un archivo de configuración (`src/config.ts`, con variables `VITE_*`) elige el adaptador. Pasar al NAS =
-escribir el adaptador de PocketBase y cambiar la configuración; las pantallas no se tocan.
+`src/data/index.ts` carga el adaptador según `src/config.ts` (variables `VITE_*`). Adaptadores:
+
+- `adapters/firebase/`: el real. Con `VITE_FIREBASE_EMULATORS=1` (solo en desarrollo) usa los emuladores locales.
+- `adapters/memory/`: solo desarrollo (`VITE_BACKEND=memory`), con datos ficticios y sin login real; el rol
+  se elige con `VITE_DEMO_ROLE`. No entra en la web publicada. Demuestra que las pantallas no dependen de Firebase.
+- `adapters/pocketbase/`: futuro (NAS). Pasar al NAS = escribirlo y cambiar la configuración; las pantallas no se tocan.
 
 Las imágenes se tratan siempre como **archivo con clave** (`ImageStore`): hoy son JPEG comprimidos en
 documentos de Firestore; en el NAS serán archivos en disco.
@@ -78,7 +82,16 @@ GestorPartidasRol/
 └── .github/workflows/        publicación en GitHub Pages
 ```
 
-(Las carpetas de `src/` se crean al empezar el desarrollo.)
+## Pruebas
+
+| Comando | Qué prueba |
+|---|---|
+| `npm test` | Lógica pura (`src/domain`) con Vitest |
+| `npm run test:rules` | Reglas de Firestore en el emulador: qué puede leer/escribir cada rol |
+| `npm run e2e` | La app entera como se publica: emuladores de Auth y Firestore con las reglas reales, datos ficticios, login de Google simulado, y el recorrido de `scripts/smoke.mjs` con Edge |
+| `npm run smoke -- <url>` | El mismo recorrido contra una app ya arrancada (p. ej. `VITE_BACKEND=memory npx vite`) |
+
+Nada de esto toca los datos reales. Los emuladores necesitan Java 21+ (ver `CLAUDE.md`).
 
 ## Futuro NAS (Docker)
 

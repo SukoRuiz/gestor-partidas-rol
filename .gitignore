@@ -16,3 +16,4 @@ scripts/migration/salida/
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+smoke-*.png
