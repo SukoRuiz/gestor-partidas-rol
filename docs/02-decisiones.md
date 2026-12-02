@@ -1,0 +1,32 @@
+# 2 · Decisiones
+
+Registro de decisiones tomadas. Si una cambia, se tacha y se añade la nueva con fecha.
+
+| # | Fecha | Decisión | Motivo |
+|---|---|---|---|
+| D1 | 2026-12-02 | Proyecto nuevo, **historial de git limpio**. El proyecto anterior se conserva aparte y se archivará. | Se rehace todo; el historial antiguo contiene plantillas con derechos y nombres del proyecto anterior. |
+| D2 | 2026-12-02 | Nombre: **Gestor de Partidas de Rol**. Identificador técnico: `gestor-partidas-rol` (repo, Firebase, URL). | |
+| D3 | 2026-12-02 | Ningún nombre del proyecto anterior (ni del juego concreto) en código, repo o web. Los juegos son **datos**. | El gestor es genérico. |
+| D4 | 2026-12-02 | **Nada con derechos de autor en el repo** (plantillas de fichas, imágenes de juegos). Se suben a la base de datos desde la web. | El repo es público (GitHub Pages gratuito). |
+| D5 | 2026-12-02 | Solo español. Código e identificadores en inglés; interfaz y documentación en español. | Convención estándar; evita acentos en el código. |
+| D6 | 2026-12-02 | **Vite + TypeScript + Preact** (+ signals). Sin frameworks pesados. | Estructura y comprobación de tipos; resultado estático que se sirve igual en GitHub Pages que en un nginx del NAS. |
+| D7 | 2026-12-02 | **Firebase** (Auth con Google + Firestore) de momento. **Proyecto Firebase nuevo**. | Ya funciona y es gratuito. |
+| D8 | 2026-12-02 | **Capa de acceso a datos intercambiable**: la app nunca usa Firebase directamente. | Futuro traslado al NAS con Docker (base de datos y web), probablemente PocketBase. |
+| D9 | 2026-12-02 | **Imágenes comprimidas en la base de datos** (como ahora), cada una en su documento, tratadas como "archivo con id". | Sin plan de pago; fácil de pasar a archivos en el NAS. |
+| D10 | 2026-12-02 | Rutas con `#` (hash) y `base` relativo. | Funciona sin configurar el servidor, en Pages y en el NAS. |
+| D11 | 2026-12-02 | Cada juego define sus campos **como datos, desde la web**. Cada edición distinta, si la hubiera, es otro juego. | Añadir juegos sin programar. |
+| D12 | 2026-12-02 | Una partida = una aventura. La continuación de una aventura es otra aventura y otra partida (con los mismos personajes o no). | Simplicidad. |
+| D13 | 2026-12-02 | La partida tiene **master** (un jugador). Puede haber varios masters. | |
+| D14 | 2026-12-02 | Listas de **duración** y **origen** de aventura **editables**, con valores de inicio. | |
+| D15 | 2026-12-02 | Ficha con **estado**: activa, muerta, retirada. | No borrar personajes caídos. |
+| D16 | 2026-12-02 | Roles **admin / master / jugador** desde el principio, con login de Google. Los accesos se gestionan **desde la web** (no en las reglas). | Hacerlo después obligaría a rehacer modelo y reglas. |
+| D17 | 2026-12-02 | El jugador ve sus fichas, sus partidas y sus sesiones (sin editar). Edita el retrato y los campos marcados "editables por el jugador" en el juego. | |
+| D18 | 2026-12-02 | **Zona no imprimible** (propiedad de la zona en el layout): se ve en digital, en papel sale en blanco para rellenar a lápiz. | |
+| D19 | 2026-12-02 | **Notas "solo master"** de la ficha, guardadas aparte (el jugador no puede leerlas). | Firestore no oculta parte de un documento. |
+| D20 | 2026-12-02 | **Estilo de Markdown** por juego (por defecto) y por layout (lo sustituye en lo que cambie): general + por elemento, con vista previa. | Cada juego con su aspecto. |
+| D21 | 2026-12-02 | Antes de construir la interfaz, **maquetas de estilo** (`mockups/`) para elegir. | Se rehace toda la interfaz; evitar diseñarla dos veces. |
+| D22 | 2026-12-02 | Icono de la app: el **mimic** (original en `Rol/Mimic`, fuera del repo). | Icono genérico de rol. |
+| D23 | 2026-12-02 | Migración: una **aventura por cada partida** antigua y **un grupo** con todos los jugadores; luego se retoca a mano. | |
+| D24 | 2026-12-02 | Estilo de la interfaz: **maqueta B «Cofre»** (colores del mimic, barra de iconos). Ver [09-estilo.md](09-estilo.md). | Elegida entre tres maquetas. |
+| D25 | 2026-12-02 | **Datos personales nunca en el repo** (correos, nombres reales de jugadores). Los de la migración están en `scripts/migration/entrada/configuracion.json`, ignorado por git; los correos de acceso viven en la colección `users`. | El repo es público. |
+| D26 | 2026-12-02 | Tipografías incluidas en la app (`@fontsource`), no desde Google Fonts. | Sin depender de terceros (NAS). |

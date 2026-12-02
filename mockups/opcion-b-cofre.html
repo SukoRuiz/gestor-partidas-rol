@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta B · Cofre</title>
+<link rel="icon" href="../public/icons/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap" rel="stylesheet">
+<style>
+/* Paleta sacada del icono: azul noche, oro, rojo lengua, madera */
+:root{
+  --noche:#070f1d; --bg:#0b1526; --panel:#111f36; --panel2:#16284a; --borde:#22375c;
+  --txt:#e8eef8; --mut:#8ea0bf; --oro:#fbb003; --rojo:#e7122a; --madera:#593331; --ok:#2fbf71;
+  --tit:'Fredoka',system-ui,sans-serif; --cuerpo:'Nunito Sans',system-ui,sans-serif; --r:16px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 var(--cuerpo)}
+a{color:inherit;text-decoration:none}
+.ic{width:22px;height:22px;flex:none}
+
+/* barra lateral de iconos */
+.rail{position:fixed;inset:0 auto 0 0;width:84px;background:var(--noche);border-right:1px solid var(--borde);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:4px;z-index:5}
+.rail .logo img{width:52px;height:52px;margin-bottom:12px;filter:drop-shadow(0 4px 10px rgba(251,176,3,.25))}
+.rail a.it{width:68px;padding:9px 0;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--mut);font-size:11px;font-weight:700}
+.rail a.it:hover{background:var(--panel);color:var(--txt)}
+.rail a.it.on{background:var(--oro);color:var(--noche)}
+.app{margin-left:84px;min-height:100vh}
+.barra-sup{display:flex;align-items:center;gap:16px;padding:16px 32px;border-bottom:1px solid var(--borde);background:rgba(11,21,38,.9);position:sticky;top:0;z-index:4;backdrop-filter:blur(8px)}
+.barra-sup .tit{font-family:var(--tit);font-size:20px;font-weight:600}
+.barra-sup .tit small{display:block;font-family:var(--cuerpo);font-size:12px;color:var(--mut);font-weight:600}
+.buscar{margin-left:auto;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--borde);border-radius:12px;padding:9px 14px;color:var(--mut);width:min(360px,40vw)}
+.buscar .ic{width:18px;height:18px}
+.av{width:38px;height:38px;border-radius:12px;background:var(--rojo);display:grid;place-items:center;font-family:var(--tit);font-weight:700}
+main{padding:28px 32px 60px;max-width:1400px}
+h1,h2,h3{font-family:var(--tit);margin:0;font-weight:600}
+h1{font-size:34px}h2{font-size:19px;margin:0 0 14px;display:flex;align-items:center;gap:8px}h3{font-size:18px}
+.sub,.mut{color:var(--mut)}
+
+.grid{display:grid;gap:20px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.panel{background:var(--panel);border:1px solid var(--borde);border-radius:var(--r);padding:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--panel2)}
+.chip i{width:8px;height:8px;border-radius:50%}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi small{color:var(--mut);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.kpi>b{font-family:var(--tit);font-size:34px;font-weight:600;line-height:1.15}
+.kpi>b em{font-style:normal;color:var(--oro)}
+.prog{height:10px;border-radius:99px;background:var(--noche);overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--oro),#ffd25e)}
+.lista>a,.lista>div{display:flex;align-items:center;gap:14px;padding:12px;border-radius:12px}
+.lista>a:hover{background:var(--panel2)}
+.cuadro{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-family:var(--tit);font-weight:700;flex:none;color:#fff}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:10px 16px;font:700 14px var(--cuerpo);cursor:pointer;background:var(--panel2);color:var(--txt)}
+.btn .ic{width:18px;height:18px}
+.btn.pri{background:var(--oro);color:var(--noche)}
+.btn:hover{filter:brightness(1.12)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--borde);margin:26px 0 20px}
+.tabs a{padding:10px 16px;font-weight:700;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:var(--oro);border-color:var(--oro)}
+table.t{width:100%;border-collapse:collapse}
+.t th{text-align:left;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:8px 10px}
+.t td{padding:11px 10px;border-top:1px solid var(--borde)}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.mal{color:#ff6b7d}
+.hero{display:flex;gap:20px;align-items:center;background:linear-gradient(120deg,var(--panel2),var(--panel));border:1px solid var(--borde);border-radius:var(--r);padding:22px}
+.hero img{width:84px;height:84px}
+.ficha-lay{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.lado{display:flex;flex-direction:column;gap:16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:12px 0 0}dt{color:var(--mut)}dd{margin:0;font-weight:600}
+.secreta{border-color:var(--rojo);background:linear-gradient(160deg,#2a0d18,var(--panel))}
+.nota{font-size:13px;color:var(--mut);margin-top:28px;border-top:1px dashed var(--borde);padding-top:12px}
+@media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.c3,.c4,.c5,.c6,.c7,.c8,.c12{grid-column:auto}.ficha-lay{grid-template-columns:1fr}}
+@media (max-width:700px){
+  .rail{inset:auto 0 0 0;width:auto;height:66px;flex-direction:row;justify-content:space-around;padding:0 4px;border-right:0;border-top:1px solid var(--borde)}
+  .rail .logo,.rail a.it.extra{display:none}.rail a.it{width:auto;flex:1}
+  .app{margin-left:0;padding-bottom:70px}.buscar{display:none}main,.barra-sup{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<aside class="rail" id="rail"></aside>
+<div class="app">
+  <div class="barra-sup"><div class="tit" id="titulo"></div><div class="buscar" id="buscar"></div><div class="av" title="Àlex · Master">À</div></div>
+  <main id="vista"></main>
+</div>
+<script src="datos.js"></script>
+<script>
+const D = DATOS, U = UTIL, $ = s => document.querySelector(s);
+$('#buscar').innerHTML = ICON('buscar') + 'Buscar…';
+const MENU = [['inicio', 'Inicio', 'inicio'], ['juegos', 'Juegos', 'juegos'], ['partida', 'Partidas', 'partidas'], ['grupos', 'Grupos', 'grupos'],
+  ['jugadores', 'Jugadores', 'jugadores', 1], ['ficha', 'Fichas', 'fichas'], ['layouts', 'Layouts', 'layouts', 1], ['stats', 'Datos', 'stats']];
+const chip = j => `<span class="chip"><i style="background:${j.tono}"></i>${j.corto}</span>`;
+
+const VISTAS = {
+  inicio: () => ['Inicio', 'Hola, Àlex', `
+    <div class="hero"><img src="../public/icons/icon.svg" alt=""><div><h1>Hola, ${D.usuario.nombre}</h1><div class="sub">Esta semana: 2 sesiones · el jueves vuelven las Cinco Muertes.</div></div>
+      <div class="fila" style="margin-left:auto"><button class="btn">${ICON('mas')}Partida</button><button class="btn pri">${ICON('mas')}Sesión</button></div></div>
+    <div class="grid" style="margin-top:20px">
+      <div class="panel c4 kpi"><small>Horas este año</small><b>79,5 <em>h</em></b><span class="mut">+18,5 h en noviembre</span></div>
+      <div class="panel c4 kpi"><small>Sesiones jugadas</small><b>15</b><span class="mut">media 3,6 h</span></div>
+      <div class="panel c4 kpi"><small>Asistencia</small><b>91 %</b><span class="mut">en todas las partidas</span></div>
+      <div class="panel c7"><h2>${ICON('reloj')}Próximas sesiones</h2><div class="lista">${D.partidas.filter(p => p.proxima !== '—').map(p => { const j = U.juego(p.juego); return `
+        <a href="#partida"><div class="cuadro" style="background:${j.tono}">${p.proxima.split(' ')[1]}</div><div><b>${p.nombre}</b><div class="mut">${p.proxima} · ${p.grupo} · master ${p.master}</div></div><span style="margin-left:auto">${chip(j)}</span></a>`; }).join('')}</div>
+        <h2 style="margin-top:18px">${ICON('partidas')}Partidas</h2><div class="lista">${D.partidas.map(p => { const j = U.juego(p.juego); return `
+        <a href="#partida"><div style="flex:1"><div class="fila"><b>${p.nombre}</b>${chip(j)}<span class="mut">${p.estado}</span></div>
+        <div class="prog"><i style="width:${p.horas / p.objetivo * 100}%"></i></div></div><div class="mut n" style="width:110px">${U.h(p.horas)} / ${U.h(p.objetivo)}</div></a>`; }).join('')}</div></div>
+      <div class="c5" style="display:flex;flex-direction:column;gap:20px">
+        <div class="panel"><h2>${ICON('stats')}Horas por mes</h2>${U.barras(D.horasMes, { color: '#fbb003', eje: '#8ea0bf' })}</div>
+        <div class="panel"><h2>${ICON('juegos')}Juegos</h2><div class="lista">${D.juegos.map(j => `
+          <a href="#juegos"><div class="cuadro" style="background:${j.tono}">${j.corto[0]}</div><div><b>${j.nombre}</b><div class="mut">${j.partidas} partidas · ${j.fichas} fichas · ${U.h(j.horas)}</div></div></a>`).join('')}</div></div>
+      </div>
+    </div>`],
+  partida() {
+    const p = D.partidas[0], j = U.juego(p.juego);
+    return ['Partidas', `${j.corto} · ${p.grupo}`, `
+    <div class="fila" style="justify-content:space-between"><div><div class="fila">${chip(j)}<span class="chip" style="color:var(--ok)">● ${p.estado}</span><span class="chip">${p.duracion}</span><span class="chip">${p.origen}</span></div>
+      <h1 style="margin-top:10px">${p.nombre}</h1><div class="sub">Grupo <b>${p.grupo}</b> · Master <b>${p.master}</b> · cada ${p.ritmo}, jueves 18:00</div></div>
+      <div class="fila"><button class="btn">${ICON('imprimir')}Fichas</button><button class="btn pri">${ICON('mas')}Nueva sesión</button></div></div>
+    <div class="grid" style="margin-top:22px">
+      <div class="panel c6 kpi"><small>Avance hacia el objetivo</small><b>${U.h(p.horas)} <span class="mut" style="font-size:18px">de ${U.h(p.objetivo)}</span></b>
+        <div class="prog"><i style="width:${p.horas / p.objetivo * 100}%"></i></div><span class="mut" style="margin-top:6px">${U.pct(p.horas / p.objetivo)} · al ritmo actual acaba el <b style="color:var(--txt)">31 dic</b> (<span class="ok">2 semanas antes</span>)</span></div>
+      <div class="panel c3 kpi"><small>Sesiones</small><b>${p.sesiones}</b><span class="mut">media ${p.media}</span></div>
+      <div class="panel c3 kpi"><small>Asistencia</small><b>${U.pct(p.asistencia)}</b><span class="mut">41 de 45</span></div>
+    </div>
+    <div class="tabs"><a class="on" href="#partida">Sesiones</a><a href="#partida">Jugadores y fichas</a><a href="#partida">Estadísticas</a></div>
+    <div class="grid">
+      <div class="panel c8" style="padding:8px 10px"><table class="t"><tr><th>#</th><th>Fecha</th><th>Sesión</th><th class="n">Real</th><th class="n">Desv.</th><th class="n">Asist.</th></tr>
+        ${D.sesiones.map(s => { const d = s.real - s.prevista; return `<tr><td class="mut">${s.n}</td><td>${s.fecha}</td><td><b>${s.titulo}</b></td><td class="n">${U.h(s.real)}</td><td class="n ${d >= 0 ? 'ok' : 'mal'}">${d >= 0 ? '+' : ''}${String(d).replace('.', ',')}</td><td class="n">${s.asis}</td></tr>`; }).join('')}</table></div>
+      <div class="panel c4"><h2>${ICON('jugadores')}En la mesa</h2><div class="lista">${D.miembros.map(m => `
+        <a href="#ficha"><div class="cuadro" style="background:${m.estado === 'Muerta' ? '#3a2430' : 'var(--madera)'}">${m.jugador[0]}</div><div><b>${m.personaje}${m.estado === 'Muerta' ? ' ✝' : ''}</b><div class="mut">${m.jugador}${m.fuera ? ` · de ${m.fuera}` : ''}</div></div></a>`).join('')}</div></div>
+    </div>`];
+  },
+  ficha() {
+    const f = D.ficha, j = U.juego(f.juego);
+    return ['Fichas', `${f.jugador} · ${j.corto}`, `
+    <div class="ficha-lay"><div>${U.hoja()}</div>
+      <div class="lado">
+        <div class="panel"><div class="fila">${chip(j)}<span class="chip" style="color:var(--ok)">● ${f.estado}</span></div><h1 style="font-size:28px;margin-top:10px">${f.nombre}</h1>
+          <dl><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partida</dt><dd>Las Cinco Muertes</dd><dt>Layout</dt><dd>${f.layout}</dd><dt>Editado</dt><dd>hace 2 días</dd></dl>
+          <div class="fila" style="margin-top:16px"><button class="btn pri">Editar</button><button class="btn">${ICON('imprimir')}PDF</button><button class="btn">Exportar</button></div></div>
+        <div class="panel secreta"><h2>🔒 Solo master</h2><div class="mut">El predicador es su padre. Revelarlo en la sesión 11.</div></div>
+        <div class="panel"><h2>${ICON('imprimir')}Zona no imprimible</h2><div class="mut">La fila «(a lápiz)» se ve aquí pero sale en blanco en papel.</div></div>
+      </div></div>`];
+  },
+};
+const otra = id => { const t = MENU.find(m => m[0] === id)?.[1] || ''; return [t, '', `<h1>${t}</h1><p class="sub">Pantalla no incluida en la maqueta. Prueba Inicio, Partidas o Fichas.</p>`]; };
+function pinta() {
+  const id = location.hash.slice(1) || 'inicio';
+  $('#rail').innerHTML = `<a class="logo" href="#inicio"><img src="../public/icons/icon.svg" alt="Gestor de Partidas de Rol"></a>` +
+    MENU.map(([h, t, i, x]) => `<a href="#${h}" class="it ${h === id ? 'on' : ''} ${x ? 'extra' : ''}">${ICON(i)}${t}</a>`).join('');
+  const [sec, sub, html] = VISTAS[id] ? VISTAS[id]() : otra(id);
+  $('#titulo').innerHTML = `${sec}<small>Gestor de Partidas de Rol${sub ? ' · ' + sub : ''}</small>`;
+  $('#vista').innerHTML = html + `<p class="nota">Maqueta B · «Cofre»: colores del icono (azul noche, oro y rojo), moderna y redondeada, barra de iconos a la izquierda (abajo en el móvil) y paneles tipo cuadro de mando.</p>`;
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', pinta); pinta();
+</script>
+</body>
+</html>

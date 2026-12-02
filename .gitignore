@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+desktop.ini
+# Datos reales de migración (copias de seguridad con datos personales): nunca al repo
+scripts/migration/entrada/
+scripts/migration/salida/

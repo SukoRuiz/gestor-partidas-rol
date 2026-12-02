@@ -1,0 +1,5 @@
+# Todo el texto con saltos de línea LF en el repo, sea cual sea el sistema
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

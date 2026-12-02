@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta C · Cuaderno de campaña</title>
+<link rel="icon" href="../public/icons/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --mesa:#e7dccb; --papel:#fbf7ef; --papel2:#f3ecdf; --linea:#ddd0bb; --tinta:#2b2420; --mut:#7a6d60;
+  --sello:#a3201f; --azul:#24466b; --oro:#c8901a; --ok:#3d7a4a;
+  --maq:'Special Elite','Courier New',monospace; --sans:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mesa);color:var(--tinta);font:15px/1.55 var(--sans);
+  background-image:radial-gradient(#d8cab3 1px,transparent 1px);background-size:18px 18px}
+a{color:inherit;text-decoration:none}
+.ic{width:18px;height:18px;flex:none}
+header{max-width:1200px;margin:auto;padding:22px 24px 0;display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.marca img{width:54px;height:54px;transform:rotate(-6deg)}
+.marca b{font-family:var(--maq);font-size:26px;font-weight:400;line-height:1}
+.marca small{display:block;color:var(--mut);font-size:13px}
+/* pestañas de cuaderno */
+.pestanas{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.pestanas a{padding:10px 16px 12px;border-radius:10px 10px 0 0;background:var(--papel2);color:var(--mut);font-weight:600;display:flex;gap:7px;align-items:center;
+  border:1px solid var(--linea);border-bottom:0;position:relative;top:1px}
+.pestanas a:hover{color:var(--tinta)}
+.pestanas a.on{background:var(--papel);color:var(--tinta);box-shadow:inset 0 3px 0 var(--c,var(--sello))}
+.hoja-app{max-width:1200px;margin:0 auto 60px;background:var(--papel);border:1px solid var(--linea);border-radius:0 0 12px 12px;
+  box-shadow:0 18px 40px rgba(60,40,20,.15);padding:30px 40px 40px;min-height:70vh;position:relative}
+.hoja-app::before{content:'';position:absolute;left:22px;top:0;bottom:0;border-left:2px solid rgba(163,32,31,.25)}
+h1,h2,h3{font-family:var(--maq);font-weight:400;margin:0}
+h1{font-size:36px;line-height:1.15}h2{font-size:22px;margin:30px 0 12px;border-bottom:1px solid var(--linea);padding-bottom:6px}h3{font-size:19px}
+.mut{color:var(--mut)}
+.fila{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sello{display:inline-block;font-family:var(--maq);font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--c,var(--sello));
+  border:2px solid currentColor;border-radius:4px;padding:1px 8px;transform:rotate(-2deg)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:34px}
+.tarjeta{background:#fff;border:1px solid var(--linea);border-radius:6px;padding:16px 18px;box-shadow:0 2px 0 var(--linea);position:relative}
+.tarjeta+.tarjeta{margin-top:14px}
+.tarjeta.con-cinta::before{content:'';position:absolute;top:-9px;left:50%;width:70px;height:18px;margin-left:-35px;background:rgba(200,144,26,.35);transform:rotate(-3deg)}
+.prog{height:8px;background:var(--papel2);border:1px solid var(--linea);border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.prog i{display:block;height:100%;background:var(--azul)}
+/* diario de sesiones */
+.diario{list-style:none;margin:0;padding:0}
+.diario li{display:grid;grid-template-columns:86px 1fr auto;gap:16px;padding:12px 0;border-bottom:1px dashed var(--linea);align-items:baseline}
+.diario .f{font-family:var(--mono);color:var(--sello)}
+.diario b{font-family:var(--maq);font-weight:400;font-size:17px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border:1px solid var(--linea);border-radius:6px;background:#fff}
+.cifras div{padding:14px 16px;border-right:1px solid var(--linea)}.cifras div:last-child{border-right:0}
+.cifras small{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.cifras b{display:block;font-family:var(--maq);font-weight:400;font-size:30px;line-height:1.2}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--tinta);border-radius:6px;background:#fff;padding:8px 14px;font:600 14px var(--sans);cursor:pointer;color:var(--tinta)}
+.btn.pri{background:var(--tinta);color:var(--papel)}
+.btn:hover{transform:translateY(-1px)}
+.mesa-j{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.mesa-j a{background:#fff;border:1px solid var(--linea);border-radius:6px;padding:12px}
+.mesa-j a:hover{border-color:var(--tinta)}
+.mesa-j .muerta b{text-decoration:line-through;color:var(--mut)}
+.ficha-lay{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px;align-items:start}
+.postit{background:#fff3a8;padding:16px;box-shadow:0 8px 16px rgba(0,0,0,.12);transform:rotate(1.5deg);font-family:var(--maq);font-size:16px}
+.postit small{display:block;font-family:var(--sans);font-weight:700;color:var(--sello);margin-bottom:6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:10px 0 0}dt{color:var(--mut)}dd{margin:0;font-weight:600}
+.nota{font-size:13px;color:var(--mut);margin-top:30px;border-top:1px dashed var(--linea);padding-top:12px}
+@media (max-width:860px){.dos,.ficha-lay{grid-template-columns:1fr}.hoja-app{padding:22px 18px 30px}.hoja-app::before{display:none}.pestanas{margin-left:0}
+  .diario li{grid-template-columns:70px 1fr}.diario li>:last-child{grid-column:2}}
+</style>
+</head>
+<body>
+<header>
+  <a class="marca" href="#inicio"><img src="../public/icons/icon.svg" alt=""><span><b>Gestor de Partidas de Rol</b><small>Àlex · master</small></span></a>
+  <nav class="pestanas" id="menu"></nav>
+</header>
+<div class="hoja-app"><main id="vista"></main></div>
+<script src="datos.js"></script>
+<script>
+const D = DATOS, U = UTIL, $ = s => document.querySelector(s);
+const MENU = [['inicio', 'Diario', 'inicio', '#a3201f'], ['juegos', 'Juegos', 'juegos', '#c8901a'], ['partida', 'Partidas', 'partidas', '#24466b'],
+  ['grupos', 'Grupos', 'grupos', '#3d7a4a'], ['ficha', 'Fichas', 'fichas', '#7a3d7a'], ['stats', 'Estadísticas', 'stats', '#2b2420']];
+const sello = (t, c) => `<span class="sello" style="--c:${c}">${t}</span>`;
+
+const VISTAS = {
+  inicio() {
+    return `<div class="fila" style="justify-content:space-between"><div><h1>Diario de campaña</h1><div class="mut">Miércoles, 2 de diciembre · 2 sesiones esta semana</div></div>
+      <div class="fila"><button class="btn">${ICON('mas')}Partida</button><button class="btn pri">${ICON('mas')}Sesión</button></div></div>
+    <div class="dos"><div>
+      <h2>Lo que viene</h2>
+      ${D.partidas.filter(p => p.proxima !== '—').map(p => { const j = U.juego(p.juego); return `
+        <a class="tarjeta con-cinta" href="#partida" style="display:block"><div class="fila">${sello(j.corto, j.tono)}<span class="mut">${p.proxima}</span></div>
+        <h3 style="margin-top:8px">${p.nombre}</h3><div class="mut">${p.grupo} · master ${p.master}</div></a>`; }).join('')}
+      <h2>Últimas sesiones</h2>
+      <ul class="diario">${D.sesiones.slice(0, 4).map(s => `<li><span class="f">${s.fecha}</span><span><b>${s.titulo}</b><br><span class="mut">Las Cinco Muertes · ${s.asis} presentes</span></span><span class="num">${U.h(s.real)}</span></li>`).join('')}</ul>
+    </div><div>
+      <h2>Partidas abiertas</h2>
+      ${D.partidas.map(p => { const j = U.juego(p.juego); return `
+        <a class="tarjeta" href="#partida" style="display:block"><div class="fila" style="justify-content:space-between"><h3>${p.nombre}</h3>${sello(p.estado, p.estado === 'Activa' ? '#3d7a4a' : '#7a6d60')}</div>
+        <div class="mut">${j.nombre} · ${p.duracion} · ${p.grupo}</div>
+        <div class="prog"><i style="width:${p.horas / p.objetivo * 100}%"></i></div><div class="mut num" style="font-size:13px">${U.h(p.horas)} de ${U.h(p.objetivo)} · ${p.sesiones} sesiones</div></a>`; }).join('')}
+      <h2>Horas por mes</h2><div class="tarjeta">${U.barras(D.horasMes, { color: '#24466b', eje: '#7a6d60' })}</div>
+    </div></div>`;
+  },
+  partida() {
+    const p = D.partidas[0], j = U.juego(p.juego);
+    return `<div class="mut"><a href="#inicio">Diario</a> › Partidas</div>
+    <div class="fila" style="justify-content:space-between;margin-top:4px"><div><h1>${p.nombre}</h1>
+      <div class="fila" style="margin-top:8px">${sello(j.corto, j.tono)}${sello(p.estado, '#3d7a4a')}<span class="mut">${p.aventura} · ${p.duracion.toLowerCase()} · ${p.origen.toLowerCase()}</span></div>
+      <div class="mut" style="margin-top:6px">Grupo <b style="color:var(--tinta)">${p.grupo}</b> · Master <b style="color:var(--tinta)">${p.master}</b> · cada ${p.ritmo}, jueves a las 18:00</div></div>
+      <div class="fila"><button class="btn">${ICON('imprimir')}Fichas</button><button class="btn pri">${ICON('mas')}Nueva sesión</button></div></div>
+    <h2>El avance</h2>
+    <div class="cifras"><div><small>Horas</small><b>${U.h(p.horas)}</b><span class="mut">de ${U.h(p.objetivo)} · ${U.pct(p.horas / p.objetivo)}</span></div>
+      <div><small>Sesiones</small><b>${p.sesiones}</b><span class="mut">media ${p.media}</span></div>
+      <div><small>Asistencia</small><b>${U.pct(p.asistencia)}</b><span class="mut">41 de 45</span></div>
+      <div><small>Fin estimado</small><b>31 dic</b><span class="mut" style="color:var(--ok)">2 semanas antes</span></div></div>
+    <div class="prog" style="height:12px"><i style="width:${p.horas / p.objetivo * 100}%"></i></div>
+    <h2>En la mesa</h2>
+    <div class="mesa-j">${D.miembros.map(m => `<a href="#ficha" class="${m.estado === 'Muerta' ? 'muerta' : ''}"><b>${m.personaje}</b><div class="mut">${m.jugador}${m.fuera ? ` · invitado de ${m.fuera}` : ''}${m.estado === 'Muerta' ? ' · muerto' : ''}</div></a>`).join('')}</div>
+    <h2>Sesiones</h2>
+    <ul class="diario">${D.sesiones.map(s => `<li><span class="f">${s.fecha}</span><span><b>${s.n}. ${s.titulo}</b><br><span class="mut">${s.asis} presentes · previstas ${U.h(s.prevista)}</span></span><span class="num">${U.h(s.real)}</span></li>`).join('')}</ul>`;
+  },
+  ficha() {
+    const f = D.ficha, j = U.juego(f.juego);
+    return `<div class="mut"><a href="#inicio">Diario</a> › ${f.jugador} › Ficha</div>
+    <div class="fila" style="justify-content:space-between;margin:4px 0 22px"><div><h1>${f.nombre}</h1><div class="fila" style="margin-top:8px">${sello(j.corto, j.tono)}${sello(f.estado, '#3d7a4a')}<span class="mut">de ${f.jugador} · layout ${f.layout}</span></div></div>
+      <div class="fila"><button class="btn">${ICON('imprimir')}Imprimir / PDF</button><button class="btn pri">Editar</button></div></div>
+    <div class="ficha-lay"><div>${U.hoja()}</div><div>
+      <div class="tarjeta"><h3>Datos</h3><dl><dt>Juego</dt><dd>${j.nombre}</dd><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partidas</dt><dd>Las Cinco Muertes</dd><dt>Editado</dt><dd>hace 2 días</dd></dl></div>
+      <div class="postit" style="margin-top:22px"><small>🔒 SOLO MASTER</small>El predicador es su padre. Revelarlo en la sesión 11.</div>
+      <p class="mut" style="margin-top:22px;font-size:13px">La fila «(a lápiz)» es una zona no imprimible: se ve aquí, sale en blanco en papel.</p>
+    </div></div>`;
+  },
+};
+const otra = id => `<h1>${MENU.find(m => m[0] === id)?.[1] || ''}</h1><p class="mut">Pantalla no incluida en la maqueta. Prueba Diario, Partidas o Fichas.</p>`;
+function pinta() {
+  const id = location.hash.slice(1) || 'inicio';
+  $('#menu').innerHTML = MENU.map(([h, t, i, c]) => `<a href="#${h}" class="${h === id ? 'on' : ''}" style="--c:${c}">${ICON(i)}${t}</a>`).join('');
+  $('#vista').innerHTML = (VISTAS[id] ? VISTAS[id]() : otra(id)) +
+    `<p class="nota">Maqueta C · «Cuaderno de campaña»: clara, de papel y máquina de escribir; pestañas de cuaderno arriba, sesiones como entradas de diario y notas del master como pósit.</p>`;
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', pinta); pinta();
+</script>
+</body>
+</html>

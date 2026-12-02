@@ -1,0 +1,164 @@
+# 3 · Modelo de datos
+
+Borrador para revisar antes de programar. Los nombres de colecciones y campos están en inglés (D5);
+entre paréntesis, el nombre en la interfaz.
+
+```
+games ─┬─ layouts ── layoutImages
+       ├─ adventures
+       └─ characters ── portraits, characterNotes (solo master)
+
+groups ── players ── playerNotes (solo master)
+
+campaigns (partidas) = game + adventure + group + master + members[player, character] + layout
+   └─ sessions
+
+users (acceso) ── player
+config/lists (listas editables)
+```
+
+Todos los documentos llevan `createdAt`, `updatedAt` y `updatedBy` (correo). Las fechas, en ISO (`2026-12-02`).
+
+## Juego · `games/{id}`
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `name` | texto | "Old Gods of Appalachia" |
+| `shortName` | texto | Para listas y etiquetas: "OGOA" |
+| `description` | texto | |
+| `color` | texto | Color de la etiqueta del juego en la interfaz |
+| `defaultLayoutId` | id | Layout por defecto (fichas que no están en ninguna partida) |
+| `textStyle` | `TextStyle` | Estilo de Markdown por defecto (ver abajo) |
+| `fields` | `FieldDef[]` | Catálogo de campos de la ficha, por grupos |
+| `active` | sí/no | |
+
+**`FieldDef`** (un campo de la ficha):
+
+| Propiedad | Notas |
+|---|---|
+| `key` | Identificador único en el juego (`might.pool`, `skills`). No cambia nunca: es donde se guarda el valor. |
+| `label` | "Vigor: reserva actual" |
+| `group` | Grupo en el editor: "Identidad", "Reservas"… |
+| `kind` | `text` (una línea) · `longText` (Markdown) · `number` · `check` (✕) · `dot` (●) · `steps` (inicial + incrementos) · `portrait` · `table` |
+| `zoneKinds` | Cómo se puede dibujar en un layout (un `text` se puede dibujar como `longText`, etc.) |
+| `defaults` | Tamaño de letra y alineación al crear una zona |
+| `table` | Solo tablas: `rows` y `columns: [{ key, label, kind, width }]` |
+| `playerEditable` | sí/no: el jugador puede modificarlo |
+
+El editor de campos permitirá **crear campos en bloque** (pegar una lista, una por línea), pensando en
+fichas con decenas de habilidades fijas.
+
+**`TextStyle`** (estilo de Markdown): `base` (fuente, tamaño, color, interlineado) y un estilo por
+elemento: `h1`, `h2`, `h3`, `strong`, `em`, `list`, `quote`, `hr`. Cada uno con las propiedades que quiera
+cambiar (fuente, tamaño relativo, color, peso, estilo, mayúsculas, márgenes). Lo que no se define se hereda.
+
+## Layout · `layouts/{id}` y `layoutImages/{layoutId}__{pageId}`
+
+| Campo | Notas |
+|---|---|
+| `gameId` | **Solo vale para este juego** |
+| `name` | "Periódico A3" |
+| `paper` | `A4` · `A3` · `Letter` |
+| `textStyle` | `Partial<TextStyle>`: solo lo que cambia respecto al juego |
+| `pages` | `[{ id, name, width, height, orientation, hasImage, zones: Zone[] }]` |
+
+**`Zone`**: `{ id, field, kind, x, y, w, h, fontSize?, align?, printable }`; las tablas, además, `rows` y
+`columns: [{ key, width }]`. `printable: false` = se ve en pantalla, sale en blanco al imprimir o exportar.
+
+La imagen de cada página va en `layoutImages` (JPEG comprimido), aparte por tamaño.
+
+## Aventura · `adventures/{id}`
+
+| Campo | Notas |
+|---|---|
+| `gameId` | |
+| `name` | |
+| `duration` | Id de `config/lists.adventureDurations` (one-shot, corta, campaña, sandbox…) |
+| `origin` | Id de `config/lists.adventureOrigins` (publicada, homebrew…) |
+| `source` | Libro, editorial, autor o enlace (texto libre) |
+| `description`, `notes` | |
+
+## Listas editables · `config/lists`
+
+`{ adventureDurations: [{id, label}], adventureOrigins: [{id, label}] }`.
+Valores de inicio: one-shot, aventura corta, campaña, sandbox / publicada, homebrew.
+Una opción en uso no se borra, se puede renombrar.
+
+## Jugador · `players/{id}` y `playerNotes/{id}`
+
+- `players/{id}`: `name`, `active`. Lo pueden leer los jugadores de las mismas partidas (para ver nombres).
+- `playerNotes/{id}`: `contact`, `notes`. **Solo master.**
+
+Un jugador puede ser master de unas partidas y jugador en otras.
+
+## Grupo · `groups/{id}`
+
+`name`, `description`, `playerIds: id[]`, `active`. Un jugador puede estar en varios grupos.
+
+Las estadísticas por grupo se calculan con las partidas **de ese grupo** (no con sus miembros actuales),
+para que el histórico no cambie si alguien entra o sale del grupo.
+
+## Ficha · `characters/{id}`, `portraits/{id}`, `characterNotes/{id}`
+
+| Campo | Notas |
+|---|---|
+| `gameId` | La ficha es de un juego |
+| `playerId` | O vacío: ficha sin asignar |
+| `name` | Copia del campo nombre, para listas y búsquedas |
+| `status` | `active` · `dead` · `retired` |
+| `values` | **Mapa plano** `clave de campo → valor`: `{ "name": "Jasper", "might.pool": "12", "skills": [ … ] }` |
+
+- Mapa plano a propósito: las reglas de seguridad pueden comprobar *qué claves* cambia un jugador y
+  compararlas con los campos `playerEditable` del juego.
+- `portraits/{id}`: `{ image }` (JPEG comprimido) aparte, para que las listas carguen rápido.
+- `characterNotes/{id}`: `{ notes }` (Markdown). **Solo master.**
+
+## Partida · `campaigns/{id}`
+
+| Campo | Notas |
+|---|---|
+| `name` | |
+| `gameId`, `adventureId` | La aventura debe ser del mismo juego |
+| `groupId` | Grupo con el que se juega |
+| `masterId` | Jugador que dirige |
+| `members` | `[{ playerId, characterId }]`: jugadores (del grupo o de fuera) y su personaje (del mismo juego) |
+| `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
+| `layoutId` | Layout de fichas (del mismo juego) |
+| `status` | `active` · `paused` · `finished` |
+| `description`, `startDate`, `endDate` | |
+| `frequencyDays`, `plannedSessionHours`, `targetHours`, `defaultStartTime` | Como ahora: periodicidad, duración prevista por sesión, horas totales previstas, hora habitual |
+
+El layout con el que se ve una ficha: el de la partida activa con la sesión más reciente en la que está;
+si no está en ninguna, el layout por defecto del juego.
+
+## Sesión · `sessions/{id}`
+
+| Campo | Notas |
+|---|---|
+| `campaignId` | |
+| `memberIds` | Copia de los jugadores de la partida + los de la asistencia (para permisos) |
+| `date`, `status` (`played` · `planned` · `cancelled`), `title` | |
+| `plannedStart`, `plannedEnd`, `actualStart`, `actualEnd`, `breakMinutes`, `realHours` | Como ahora |
+| `attendance` | `{ [playerId]: { present, characterId } }` |
+| `notes` | |
+
+## Usuario · `users/{email}`
+
+| Campo | Notas |
+|---|---|
+| id del documento | El correo en minúsculas (se puede dar de alta antes de que la persona entre por primera vez) |
+| `role` | `admin` · `master` · `player` |
+| `playerId` | Jugador asociado (obligatorio para el rol jugador) |
+| `active` | Quitar el acceso sin borrar |
+
+Ver [04-roles-permisos.md](04-roles-permisos.md).
+
+## Campos duplicados a propósito
+
+Firestore no hace "joins", así que algunas cosas se copian y la app las mantiene al día:
+
+- `characters.name` (de `values.name`)
+- `campaigns.memberIds` (de `members`)
+- `sessions.memberIds` (de la partida + asistencia)
+
+En el NAS (PocketBase, base de datos relacional) dejarán de hacer falta; la capa de datos las oculta.

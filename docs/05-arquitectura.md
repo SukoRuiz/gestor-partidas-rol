@@ -1,0 +1,94 @@
+# 5 · Arquitectura
+
+## Tecnología
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Lenguaje | **TypeScript** | Detecta errores antes de publicar; el modelo de datos queda escrito y comprobado |
+| Compilación | **Vite** | Rápido, sencillo; genera una web estática (`dist/`) |
+| Interfaz | **Preact** + **@preact/signals** | Componentes como React pero de ~4 KB; nada pesado |
+| Datos (hoy) | **Firebase**: Auth (Google) + Firestore | Gratuito, ya conocido |
+| Datos (futuro) | **PocketBase** en Docker en el NAS (previsto) | Un contenedor con base de datos, login con Google y archivos |
+| Pruebas | **Vitest** | Para la lógica (estadísticas, migración, permisos de campos) |
+| PDF / imagen / zip | `jsPDF`, `html2canvas`, `JSZip` desde npm, cargados solo al usarlos | Sin depender de CDNs (importante para el NAS) |
+| Publicación | GitHub Actions → GitHub Pages | Cada `push` a `main` compila y publica |
+
+Requisitos para trabajar en local: Node.js (instalado en `C:\Program Files\nodejs`).
+
+## Capas
+
+```
+┌───────────────────────────────────────────────┐
+│ features/   pantallas (juegos, partidas, …)   │  Preact
+├───────────────────────────────────────────────┤
+│ domain/     tipos y lógica pura               │  sin dependencias: estadísticas,
+│             (modelo, cálculos, validaciones)  │  reglas de negocio, aplanado de valores…
+├───────────────────────────────────────────────┤
+│ data/       capa de acceso (interfaces)       │  Repos, Auth, Images
+│   adapters/firebase/   ← hoy                  │
+│   adapters/pocketbase/ ← NAS (futuro)         │
+└───────────────────────────────────────────────┘
+```
+
+**Regla de oro:** solo `src/data/adapters/*` importa Firebase. El resto de la app habla con interfaces:
+
+```ts
+interface Repo<T> {
+  list(filter?): Promise<T[]>;
+  get(id): Promise<T | null>;
+  create(data): Promise<T>;
+  update(id, patch): Promise<void>;
+  remove(id): Promise<void>;
+  watch?(filter, cb): Unsubscribe;   // cambios en tiempo real, si el backend lo permite
+}
+interface AuthService { current(); signIn(); signOut(); onChange(cb); }
+interface ImageStore  { put(key, blob): Promise<string>; get(key): Promise<string | null>; remove(key); }
+```
+
+Un archivo de configuración (`src/config.ts`, con variables `VITE_*`) elige el adaptador. Pasar al NAS =
+escribir el adaptador de PocketBase y cambiar la configuración; las pantallas no se tocan.
+
+Las imágenes se tratan siempre como **archivo con clave** (`ImageStore`): hoy son JPEG comprimidos en
+documentos de Firestore; en el NAS serán archivos en disco.
+
+## Estructura de carpetas
+
+```
+GestorPartidasRol/
+├── CLAUDE.md                 normas del proyecto (para trabajar con Claude)
+├── README.md
+├── docs/                     visión, decisiones, modelo, permisos, arquitectura, fases, migración, infraestructura
+├── mockups/                  maquetas de estilo (no forman parte de la app)
+├── public/                   archivos que se copian tal cual: icono, favicon, manifest
+├── index.html
+├── src/
+│   ├── main.tsx              arranque
+│   ├── config.ts             configuración (adaptador de datos, Firebase…)
+│   ├── app/                  marco de la app: rutas (#), menú, sesión, avisos
+│   ├── domain/               tipos y lógica pura (sin Preact ni Firebase)
+│   ├── data/                 interfaces + adapters/firebase (+ pocketbase en el futuro)
+│   ├── features/             una carpeta por pantalla/área:
+│   │   ├── games/  adventures/  groups/  players/  campaigns/  sessions/
+│   │   ├── characters/  layouts/ (editor)  stats/  users/  backup/
+│   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, exportación)
+│   ├── ui/                   componentes comunes y estilos (variables de diseño en `theme.css`)
+│   └── lib/                  utilidades (Markdown, fechas, compresión de imágenes)
+├── firebase/                 reglas e índices de Firestore (se despliegan con la CLI de Firebase)
+├── scripts/migration/        conversión de los datos de la web anterior
+└── .github/workflows/        publicación en GitHub Pages
+```
+
+(Las carpetas de `src/` se crean al empezar el desarrollo.)
+
+## Futuro NAS (Docker)
+
+Previsto, sin fecha:
+
+- Contenedor **PocketBase**: base de datos, login con Google (OAuth2), archivos (imágenes) y reglas de acceso por rol.
+- Contenedor **nginx** con la web compilada (`dist/`), o la propia PocketBase sirviendo la web.
+- Acceso desde Internet con un túnel (p. ej. Cloudflare Tunnel, con HTTPS y sin abrir puertos) y un dominio.
+- Migración Firebase → NAS con la copia de seguridad completa de la app (formato propio, independiente del backend).
+- Copias de seguridad del NAS: a cargo nuestro.
+
+Para no cerrarnos puertas desde ya: nada de funciones exclusivas de Firebase en la lógica, rutas con `#`,
+librerías empaquetadas (no CDNs) y la copia de seguridad como formato de intercambio.

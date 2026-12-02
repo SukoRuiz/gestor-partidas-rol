@@ -1,0 +1,64 @@
+# 4 · Usuarios, roles y permisos
+
+## Cómo se entra
+
+- **Login con Google** (como ahora). En la consola de Firebase solo se activa el proveedor de Google y se
+  autorizan los dominios de la web. **No se escriben correos en ningún sitio de Firebase.**
+- Quién tiene acceso y con qué rol se decide en la colección `users`, **desde la propia web** (pantalla
+  *Usuarios*, solo admin): se añade el correo, se elige el rol y, si es jugador, a qué jugador corresponde.
+- Alguien que entra con Google y no está dado de alta ve "Tu cuenta no tiene acceso. Pide al master que te dé de alta"
+  y no puede leer nada.
+- El primer admin se crea en la puesta en marcha (script de migración). A partir de ahí, todo desde la web.
+
+## Qué puede hacer cada rol
+
+| | Admin | Master | Jugador |
+|---|---|---|---|
+| Usuarios y roles | ✅ | ❌ | ❌ |
+| Juegos, campos, layouts, estilos | ✅ | ✅ | ❌ (solo ve los layouts para ver sus fichas) |
+| Aventuras, grupos, jugadores | ✅ | ✅ | ❌ (ve los nombres de los jugadores de sus partidas) |
+| Contacto y notas de jugadores | ✅ | ✅ | ❌ |
+| Partidas y sesiones | ✅ | ✅ | 👁️ solo las suyas, sin editar |
+| Fichas | ✅ | ✅ | 👁️ solo las suyas; edita retrato y campos `playerEditable` |
+| Notas "solo master" de las fichas | ✅ | ✅ | ❌ (ni las ve) |
+| Estadísticas | ✅ todas | ✅ todas | Las de sus partidas |
+| Copia de seguridad e importación | ✅ | ✅ | ❌ |
+
+Decisión actual: el master edita **todo** (no solo sus partidas). Si algún día hace falta, se puede limitar
+a las partidas donde `masterId` es su jugador.
+
+Al principio solo habrá dos usuarios (admin y master), igual que ahora. La interfaz del rol jugador se
+puede hacer en una fase posterior, pero **las reglas de seguridad lo contemplan desde el principio**.
+
+## Dónde se hace cumplir
+
+En las **reglas de Firestore**, no solo en la web: aunque alguien manipule la web, la base de datos rechaza
+lo que no le toca. Esquema (pseudo-código; las reglas reales se escriben en la fase de infraestructura):
+
+```
+user()        = get(/users/{correo del token, en minúsculas}), si existe, está activo y el correo está verificado
+isStaff()     = user().role in ['admin', 'master']
+isPlayerOf(p) = user().role == 'player' && user().playerId == p
+
+characters/{id}
+  read:   isStaff() || isPlayerOf(resource.playerId)
+  update: isStaff()
+          || isPlayerOf(resource.playerId)
+             && solo cambian `values` (y updatedAt/updatedBy)
+             && las claves cambiadas de `values` ⊆ campos playerEditable de get(/games/{gameId})
+portraits/{id}        read/write: isStaff() || dueño de la ficha
+characterNotes/{id}   read/write: isStaff()
+campaigns/{id}        read: isStaff() || memberIds contiene user().playerId   · write: isStaff()
+sessions/{id}         read: isStaff() || memberIds contiene user().playerId   · write: isStaff()
+players/{id}          read: cualquier usuario activo                          · write: isStaff()
+playerNotes/{id}      read/write: isStaff()
+games, layouts, layoutImages, adventures, groups, config
+                      read: cualquier usuario activo                          · write: isStaff()
+users/{email}         read: el propio usuario o admin                          · write: admin
+```
+
+Detalles técnicos que condicionan el modelo (ya recogidos en [03-modelo-datos.md](03-modelo-datos.md)):
+
+- Firestore no oculta *parte* de un documento → lo privado va en documentos aparte (`characterNotes`, `playerNotes`).
+- Las consultas de un jugador deben poder filtrarse por un campo del propio documento → `memberIds` en partidas y sesiones.
+- Para comprobar campo a campo lo que cambia un jugador → `values` es un mapa plano.
