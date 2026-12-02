@@ -10,3 +10,9 @@ desktop.ini
 # Datos reales de migración (copias de seguridad con datos personales): nunca al repo
 scripts/migration/entrada/
 scripts/migration/salida/
+
+# Firebase (emulador y CLI)
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

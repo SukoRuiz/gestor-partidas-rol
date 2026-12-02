@@ -33,7 +33,8 @@ puede hacer en una fase posterior, pero **las reglas de seguridad lo contemplan 
 ## Dónde se hace cumplir
 
 En las **reglas de Firestore**, no solo en la web: aunque alguien manipule la web, la base de datos rechaza
-lo que no le toca. Esquema (pseudo-código; las reglas reales se escriben en la fase de infraestructura):
+lo que no le toca. Las reglas reales están en `firebase/firestore.rules` y se prueban con `npm run test:rules` (emulador local,
+21 casos: accesos denegados, cada rol, campos editables, datos privados…). Esquema:
 
 ```
 user()        = get(/users/{correo del token, en minúsculas}), si existe, está activo y el correo está verificado
@@ -45,7 +46,7 @@ characters/{id}
   update: isStaff()
           || isPlayerOf(resource.playerId)
              && solo cambian `values` (y updatedAt/updatedBy)
-             && las claves cambiadas de `values` ⊆ campos playerEditable de get(/games/{gameId})
+             && las claves cambiadas de `values` ⊆ campos playerEditable de get(/games/{gameId}).playerEditableKeys
 portraits/{id}        read/write: isStaff() || dueño de la ficha
 characterNotes/{id}   read/write: isStaff()
 campaigns/{id}        read: isStaff() || memberIds contiene user().playerId   · write: isStaff()

@@ -1,0 +1,117 @@
+rules_version = '2';
+
+// Reglas de seguridad de Firestore. Diseño en docs/04-roles-permisos.md.
+//
+// - Acceso: colección users/{correo en minúsculas} con { role: 'admin' | 'master' | 'player', playerId, active }.
+//   Quien entra con Google y no está en users (o no está activo) no puede leer ni escribir nada.
+// - admin y master ("staff") leen y escriben todo; solo admin gestiona users.
+// - player: lee sus fichas, las partidas y sesiones donde juega (memberIds) y los datos comunes
+//   (juegos, layouts, aventuras, grupos, nombres de jugadores); modifica solo el retrato de sus fichas
+//   y los valores de los campos que el juego marca como editables (games.playerEditableKeys).
+// - Lo privado (contacto y notas de jugadores, notas "solo master" de fichas) va en colecciones aparte.
+// - Cualquier colección no listada aquí queda cerrada.
+//
+// Pruebas: npm run test:rules (emulador local).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- quién es el usuario ----------
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function userDoc() { return /databases/$(database)/documents/users/$(myEmail()); }
+    function me() { return get(userDoc()).data; }
+    function isActive() { return signedIn() && exists(userDoc()) && me().active == true; }
+    function isAdmin() { return isActive() && me().role == 'admin'; }
+    function isStaff() { return isActive() && me().role in ['admin', 'master']; }
+    function isPlayer() { return isActive() && me().role == 'player' && me().playerId is string && me().playerId != ''; }
+    function myPlayerId() { return me().playerId; }
+
+    function characterDoc(id) { return get(/databases/$(database)/documents/characters/$(id)).data; }
+    function ownsCharacterId(id) {
+      return isPlayer()
+        && exists(/databases/$(database)/documents/characters/$(id))
+        && characterDoc(id).playerId == myPlayerId();
+    }
+
+    // ---------- usuarios ----------
+    match /users/{email} {
+      allow read: if (signedIn() && email == myEmail()) || isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.role in ['admin', 'master', 'player']
+        && request.resource.data.active is bool;
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    // ---------- fichas ----------
+    match /characters/{id} {
+      allow read: if isStaff()
+        || (isPlayer() && resource.data.playerId == myPlayerId());
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (
+        isPlayer()
+        && resource.data.playerId == myPlayerId()
+        // el jugador solo toca los valores (y la marca de quién/cuándo)...
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['values', 'updatedAt', 'updatedBy'])
+        // ...y de los valores, solo los campos editables por el jugador en su juego
+        && request.resource.data.values.diff(resource.data.values).affectedKeys()
+             .hasOnly(get(/databases/$(database)/documents/games/$(resource.data.gameId)).data.get('playerEditableKeys', []))
+      );
+    }
+    match /portraits/{id} {
+      allow read, write: if isStaff() || ownsCharacterId(id);
+    }
+    match /characterNotes/{id} {
+      allow read, write: if isStaff();
+    }
+
+    // ---------- partidas y sesiones ----------
+    match /campaigns/{id} {
+      allow read: if isStaff() || (isPlayer() && myPlayerId() in resource.data.memberIds);
+      allow write: if isStaff();
+    }
+    match /sessions/{id} {
+      allow read: if isStaff() || (isPlayer() && myPlayerId() in resource.data.memberIds);
+      allow write: if isStaff();
+    }
+
+    // ---------- jugadores ----------
+    match /players/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /playerNotes/{id} {
+      allow read, write: if isStaff();
+    }
+
+    // ---------- datos comunes: los lee cualquier usuario activo, los escribe el staff ----------
+    match /games/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /layouts/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /layoutImages/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /adventures/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /groups/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+    match /config/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+  }
+}

@@ -24,6 +24,8 @@ El usuario no programa: Claude desarrolla y mantiene el proyecto. Explicar en es
 Node está en `C:\Program Files\nodejs` y puede no estar en el PATH de bash: `export PATH="/c/Program Files/nodejs:$PATH"`.
 
 - `npm run dev` · `npm run build` (comprueba tipos y compila) · `npm test`
+- `npm run test:rules`: pruebas de las reglas de Firestore con el emulador. Necesita Java 21+: `export PATH="/c/Program Files/Java/jdk-23/bin:$PATH"` (el `java` por defecto del PC es la 11). Emulador en el puerto 8181 (el 8080 está ocupado en este PC).
+- Al cambiar `firebase/firestore.rules`: añadir o ajustar pruebas en `firebase/rules.test.ts`.
 - Antes de dar algo por terminado: `npm run build` y `npm test` sin errores.
 
 ## Git

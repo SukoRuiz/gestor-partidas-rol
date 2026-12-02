@@ -28,8 +28,10 @@ El proyecto anterior se **archiva** en GitHub (Settings → Archive) cuando el n
    *Settings → Authorized domains*: añadir `sukoruiz.github.io` (`localhost` ya viene).
 3. *Firestore Database* → crear (modo producción, ubicación en Europa, p. ej. `eur3` o `europe-southwest1`).
 4. *Configuración del proyecto* → *Tus apps* → añadir app web → copiar la configuración (no es secreta).
-5. Reglas e índices: se despliegan desde `firebase/` con la CLI de Firebase (`npx firebase-tools deploy --only firestore`),
-   o se pegan a mano en la consola.
+5. Reglas: pegar `firebase/firestore.rules` en *Firestore Database → Reglas → Publicar* (o, con la CLI
+   de Firebase con sesión iniciada, `npm run deploy:rules`).
+6. Primer admin: en *Firestore Database → Datos*, colección `users`, documento con id = correo del admin en
+   minúsculas, campos `role` = `admin` (string) y `active` = `true` (boolean). El resto de usuarios, desde la app.
 
 Plan gratuito (Spark): 1 GiB de datos, 50.000 lecturas y 20.000 escrituras al día. Suficiente.
 

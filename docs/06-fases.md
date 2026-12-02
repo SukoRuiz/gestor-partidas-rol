@@ -4,8 +4,8 @@
 |---|---|---|
 | **0 · Organización** | Documentación, decisiones, esqueleto del proyecto, icono, maquetas de estilo | ✅ hecho |
 | **1 · Estilo** | Maqueta B «Cofre» elegida → variables de diseño (`src/ui/theme.css`), tipografías y guía ([09-estilo.md](09-estilo.md)) | ✅ hecho |
-| **2 · Infraestructura** | Repo GitHub, proyecto Firebase, reglas de Firestore, publicación automática | ⏳ siguiente |
-| **3 · Núcleo** | Capa de datos (Firebase), login y usuarios/roles, marco de la app (menú, rutas), juegos con editor de campos, jugadores, grupos, listas editables | |
+| **2 · Infraestructura** | Repo GitHub ✅, publicación automática ✅, proyecto Firebase ✅, reglas de Firestore con pruebas y publicadas ✅, primer admin ✅ | ✅ hecho |
+| **3 · Núcleo** | Capa de datos (Firebase), login y usuarios/roles, marco de la app (menú, rutas), juegos con editor de campos, jugadores, grupos, listas editables | ⏳ siguiente |
 | **4 · Fichas y layouts** | Visor/edición de fichas, editor de layouts (zonas no imprimibles, estilos de Markdown con vista previa), impresión / PDF / imagen, notas solo master, estado de la ficha | |
 | **5 · Aventuras, partidas y sesiones** | Con juego, aventura, grupo, master y jugadores de otros grupos; avance y ritmo | |
 | **6 · Estadísticas** | Dashboards: general, por juego, aventura, grupo, master, partida y jugador | |

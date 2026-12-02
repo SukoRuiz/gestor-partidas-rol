@@ -30,6 +30,7 @@ Todos los documentos llevan `createdAt`, `updatedAt` y `updatedBy` (correo). Las
 | `defaultLayoutId` | id | Layout por defecto (fichas que no están en ninguna partida) |
 | `textStyle` | `TextStyle` | Estilo de Markdown por defecto (ver abajo) |
 | `fields` | `FieldDef[]` | Catálogo de campos de la ficha, por grupos |
+| `playerEditableKeys` | lista | Copia de las `key` de los campos con `playerEditable` (la usan las reglas de seguridad; la mantiene la app) |
 | `active` | sí/no | |
 
 **`FieldDef`** (un campo de la ficha):
@@ -158,6 +159,7 @@ Ver [04-roles-permisos.md](04-roles-permisos.md).
 Firestore no hace "joins", así que algunas cosas se copian y la app las mantiene al día:
 
 - `characters.name` (de `values.name`)
+- `games.playerEditableKeys` (de `fields[].playerEditable`)
 - `campaigns.memberIds` (de `members`)
 - `sessions.memberIds` (de la partida + asistencia)
 
