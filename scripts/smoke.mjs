@@ -127,7 +127,7 @@ await check('crea un grupo con un jugador existente y uno nuevo', async () => {
   await fill('Nombre', 'Grupo de prueba');
   await page.getByLabel('Añadir un jugador existente').selectOption({ label: 'Laia Demo' });
   await expectText('(1)');
-  await page.getByPlaceholder('Nombre', { exact: true }).fill('Nuevo Prueba');
+  await page.getByPlaceholder('Nombre del jugador').fill('Nuevo Prueba');
   await page.getByRole('button', { name: 'Crear' }).click();
   await expectText('(2)');
   await expectText('Nuevo Prueba');
@@ -145,6 +145,17 @@ await check('guarda los datos privados de un jugador', async () => {
   await go('jugadores/demo-p2');
   const v = await page.getByLabel('Contacto').inputValue();
   if (v !== '600 000 000') throw new Error(`contacto: ${v}`);
+});
+
+await check('jugadores: ve sus fichas y se marca como master', async () => {
+  await go('jugadores/demo-p1');
+  await page.getByRole('heading', { name: /^Fichas/ }).waitFor();
+  await page.locator('.clist a[href$="/fichas/demo-c1"]').waitFor();
+  const master = page.locator('label.toggle', { hasText: 'Es master' });
+  await master.click();
+  await page.locator('.split-list .item', { hasText: 'Marta Ejemplo' }).getByText(/Master/).waitFor();
+  await master.click();
+  await page.locator('.split-list .item', { hasText: 'Marta Ejemplo' }).getByText(/Master/).waitFor({ state: 'detached' });
 });
 
 await check('busca jugadores sin distinguir acentos', async () => {
@@ -303,20 +314,24 @@ await check('partidas: crea una partida con los jugadores del grupo', async () =
   await d.getByLabel('Aventura').selectOption({ label: 'Aventura de prueba' });
   await d.getByLabel('Grupo').selectOption({ label: 'Grupo de prueba' });
   await d.getByLabel('Master').selectOption({ label: 'Laia Demo' });
-  if (!(await d.getByRole('checkbox', { name: 'Nuevo Prueba' }).isChecked())) throw new Error('no marca a los del grupo');
+  if (await d.getByLabel('Master').locator('option', { hasText: 'Nuevo Prueba' }).count()) throw new Error('propone de master a quien no lo es');
+  if (!(await d.getByRole('checkbox', { name: /Nuevo Prueba/ }).isChecked())) throw new Error('no marca a los del grupo');
+  await d.getByText('no tiene ficha activa de este juego').waitFor();
   await d.getByRole('button', { name: 'Crear partida' }).click();
   await page.waitForURL(/#\/partidas\/.+/);
   campaignUrl = page.url();
   await page.getByRole('heading', { name: 'Partida de prueba' }).waitFor();
+  await expectText('Un jugador no tiene ficha asignada');
 });
 
-await check('partidas: registra una sesión con horario real', async () => {
+await check('partidas: registra una sesión con su horario de juego', async () => {
   await page.getByRole('button', { name: 'Nueva sesión' }).click();
   const d = page.getByRole('dialog');
   await d.getByLabel('Título').fill('Primera sesión');
   await d.getByLabel('Estado').selectOption({ label: 'Jugada' });
-  await d.getByLabel('Inicio real').fill('18:00');
-  await d.getByLabel('Fin real').fill('21:30');
+  if (await d.getByText('Horario previsto').count()) throw new Error('la sesión aún tiene horario previsto');
+  await d.getByLabel('Hora de inicio').fill('18:00');
+  await d.getByLabel('Hora de fin').fill('21:30');
   await d.getByLabel('Pausas en minutos').fill('15');
   await expectText('3 h 15 min');
   await d.getByRole('button', { name: 'Guardar' }).click();
@@ -324,14 +339,15 @@ await check('partidas: registra una sesión con horario real', async () => {
 });
 
 let partySheetUrl = '';
-await check('partidas: crea la ficha de un jugador y pone el objetivo de horas', async () => {
-  await page.getByRole('link', { name: /Jugadores y fichas/ }).click();
+await check('partidas: crea la ficha de un jugador y pone las horas previstas de la aventura', async () => {
+  await page.getByRole('link', { name: /^Jugadores y fichas/ }).click();
   await page.getByLabel('Personaje de Nuevo Prueba').selectOption({ label: '+ Nueva ficha…' });
   const open = page.getByRole('link', { name: /Abrir la ficha de Personaje de Nuevo Prueba/ });
   await open.waitFor();
   partySheetUrl = `${BASE}/${await open.getAttribute('href')}`;
+  await page.locator('.notice', { hasText: 'ficha asignada' }).waitFor({ state: 'detached' });
   await page.getByRole('link', { name: 'Datos de la partida' }).click();
-  await fill('Horas totales previstas (h)', '40');
+  await fill('Horas previstas de la aventura', '40');
   await page.getByRole('link', { name: /Sesiones/ }).click();
   await expectText('de 40 h');
   await expectText('8 %'); // 3 h 15 min de 40 h

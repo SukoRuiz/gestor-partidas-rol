@@ -175,6 +175,7 @@ select.input { cursor: pointer; }
 .tab:hover { color: var(--c-text); }
 .tab.on { color: var(--c-gold); border-color: var(--c-gold); }
 .tab .soon-tag { font-size: 10px; font-weight: 700; color: var(--c-muted); background: var(--c-panel-2); padding: 1px 6px; border-radius: var(--r-pill); }
+.tab .soon-tag.warn { color: #1b1300; background: var(--c-gold); }
 
 /* ---------- tablas ---------- */
 .table-wrap { overflow-x: auto; }
@@ -276,6 +277,8 @@ table.table { width: 100%; border-collapse: collapse; }
 .dl dd { margin: 0; }
 
 .mini-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.add-players { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--sp-4); margin-top: var(--sp-4); align-items: end; }
+@media (max-width: 640px) { .add-players { grid-template-columns: 1fr; } }
 .mini-kpis > div { display: flex; flex-direction: column; gap: 2px; background: var(--c-night); border-radius: var(--r-md); padding: var(--sp-3); }
 .mini-kpis small { color: var(--c-muted); font-weight: 700; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; }
 .mini-kpis b { font-family: var(--f-title); font-size: var(--fs-xl); font-weight: 600; }

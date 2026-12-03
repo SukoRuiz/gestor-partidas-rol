@@ -98,7 +98,8 @@ export function CharacterList({ game }: { game?: WithId<Game> }) {
   );
 }
 
-function CharacterRow({ c, showGame, assign }: { c: WithId<Character>; showGame: boolean; assign?: boolean }) {
+/** Una ficha en una lista. `sub` sustituye a la línea del jugador (p. ej. en la página del propio jugador). */
+export function CharacterRow({ c, showGame, assign, sub }: { c: WithId<Character>; showGame: boolean; assign?: boolean; sub?: string }) {
   const g = gameById(c.gameId);
   return (
     <div class="crow">
@@ -106,7 +107,7 @@ function CharacterRow({ c, showGame, assign }: { c: WithId<Character>; showGame:
         <Avatar name={characterLabel(c)} color={g?.color} size={38} />
         <span class="grow">
           <b>{characterLabel(c)}</b>
-          <span class="muted small">{c.playerId ? playerName(c.playerId) : 'Sin asignar'}</span>
+          <span class="muted small">{sub ?? (c.playerId ? playerName(c.playerId) : 'Sin asignar')}</span>
         </span>
       </a>
       <div class="row wrap crow-tags">

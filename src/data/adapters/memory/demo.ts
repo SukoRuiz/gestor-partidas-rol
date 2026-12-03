@@ -54,7 +54,7 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
   const att = (p1: boolean, p2: boolean) => ({ 'demo-p1': { present: p1, characterId: 'demo-c1' }, 'demo-p2': { present: p2, characterId: 'demo-c3' } });
   const ses = (campaignId: string, days: number, extra: Partial<Session> = {}): Session => ({
     campaignId, memberIds: campaignId === 'demo-cp1' ? ['demo-p1', 'demo-p2'] : ['demo-p3'], date: addDays(now, days), status: 'played', title: '',
-    plannedStart: '18:00', plannedEnd: '22:00', actualStart: '18:15', actualEnd: '22:30', breakMinutes: 20,
+    actualStart: '18:15', actualEnd: '22:30', breakMinutes: 20,
     attendance: campaignId === 'demo-cp1' ? att(true, true) : { 'demo-p3': { present: true } }, notes: '', ...extra,
   });
   const sessions: Record<string, Session> = {
@@ -64,26 +64,26 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
     'demo-s4': ses('demo-cp1', -35, { title: 'Bajo la cripta', attendance: att(true, false) }),
     'demo-s5': ses('demo-cp1', -21, { title: 'Muerte de Cael', actualEnd: '21:40' }),
     'demo-s6': ses('demo-cp1', -7, { title: 'El guardián', actualStart: '', actualEnd: '', breakMinutes: undefined, realHours: 3.5, attendance: att(true, false) }),
-    'demo-s7': ses('demo-cp1', 3, { status: 'planned', actualStart: '', actualEnd: '', breakMinutes: undefined }),
-    'demo-s8': ses('demo-cp2', -120, { title: 'Una noche en el faro', plannedEnd: '23:00', actualEnd: '23:45' }),
+    'demo-s7': ses('demo-cp1', 3, { status: 'planned', actualStart: '18:00', actualEnd: '', breakMinutes: undefined }),
+    'demo-s8': ses('demo-cp2', -120, { title: 'Una noche en el faro', actualEnd: '23:45' }),
   };
 
   return {
     adventures: {
-      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', description: 'Una cripta bajo un pueblo costero.', notes: '' },
-      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', description: '', notes: '' },
+      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', plannedHours: 40, description: 'Una cripta bajo un pueblo costero.', notes: '' },
+      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', plannedHours: 5, description: '', notes: '' },
     },
     campaigns: {
       'demo-cp1': {
         name: 'La Cripta Hundida', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
         members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c3' }], memberIds: ['demo-p1', 'demo-p2'],
         layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.', startDate: addDays(now, -56), endDate: '',
-        frequencyDays: 7, plannedSessionHours: 4, targetHours: 40, defaultStartTime: '18:00',
+        frequencyDays: 7, defaultStartTime: '18:00',
       },
       'demo-cp2': {
         name: 'El Faro', gameId: 'demo-g1', adventureId: 'demo-a2', groupId: 'demo-k2', masterId: 'demo-p2',
         members: [{ playerId: 'demo-p3' }], memberIds: ['demo-p3'], status: 'finished', description: '', startDate: addDays(now, -120),
-        endDate: addDays(now, -120), frequencyDays: 0, plannedSessionHours: 5, defaultStartTime: '18:00',
+        endDate: addDays(now, -120), frequencyDays: 0, defaultStartTime: '18:00',
       },
     },
     sessions: sessions as unknown as Record<string, Record<string, unknown>>,
@@ -98,8 +98,8 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
     },
     players: {
       'demo-p1': { name: 'Marta Ejemplo', active: true },
-      'demo-p2': { name: 'Jordi Prueba', active: true },
-      'demo-p3': { name: 'Laia Demo', active: true },
+      'demo-p2': { name: 'Jordi Prueba', active: true, isMaster: true },
+      'demo-p3': { name: 'Laia Demo', active: true, isMaster: true },
       'demo-p4': { name: 'Pau Ficticio', active: false },
     },
     playerNotes: {

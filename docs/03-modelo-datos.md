@@ -81,6 +81,7 @@ Al imprimir o exportar, cada página ocupa su papel (`paper`, en su orientación
 | `duration` | Id de `config/lists.adventureDurations` (one-shot, corta, campaña, sandbox…) |
 | `origin` | Id de `config/lists.adventureOrigins` (publicada, homebrew…) |
 | `source` | Libro, editorial, autor o enlace (texto libre) |
+| `plannedHours` | Número opcional: horas de juego previstas para terminarla. Con ellas se mide el avance de **todas** sus partidas |
 | `description`, `notes` | |
 
 ## Listas editables · `config/lists`
@@ -91,7 +92,7 @@ Una opción en uso no se borra, se puede renombrar.
 
 ## Jugador · `players/{id}` y `playerNotes/{id}`
 
-- `players/{id}`: `name`, `active`. Lo pueden leer los jugadores de las mismas partidas (para ver nombres).
+- `players/{id}`: `name`, `active`, `isMaster` (puede dirigir: se propone como master de partidas y para usuarios con rol master). Lo pueden leer los jugadores de las mismas partidas (para ver nombres).
 - `playerNotes/{id}`: `contact`, `notes`. **Solo master.**
 
 Un jugador puede ser master de unas partidas y jugador en otras.
@@ -126,15 +127,16 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `name` | |
 | `gameId`, `adventureId` | La aventura debe ser del mismo juego |
 | `groupId` | Grupo con el que se juega (vacío = «Sin grupo») |
-| `masterId` | Jugador que dirige (se elige en cada partida) |
+| `masterId` | Jugador que dirige (se elige en cada partida, entre los marcados como master) |
 | `members` | `[{ playerId, characterId? }]`: jugadores (del grupo o de fuera) y su personaje (del mismo juego) |
 | `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
 | `layoutId` | Opcional: layout de fichas (del mismo juego). Sin él, el del juego |
 | `status` | `active` · `paused` · `finished` |
 | `description`, `startDate`, `endDate` | Fechas como texto `AAAA-MM-DD` |
 | `frequencyDays` | Periodicidad en días (número; 0 = irregular) |
-| `plannedSessionHours`, `targetHours` | Números (horas): duración prevista por sesión y horas totales previstas (sin ellas no hay barra de progreso) |
-| `defaultStartTime` | Hora habitual `HH:MM` |
+| `defaultStartTime` | Hora habitual `HH:MM` (se propone como inicio de las sesiones nuevas) |
+
+Las horas previstas no son de la partida sino de su aventura (`adventures.plannedHours`).
 
 El layout con el que se ve una ficha: el de la partida activa con la sesión más reciente en la que está;
 si no está en ninguna, el layout por defecto del juego.
@@ -146,7 +148,7 @@ si no está en ninguna, el layout por defecto del juego.
 | `campaignId` | |
 | `memberIds` | Copia de los jugadores de la partida + los de la asistencia (para permisos) |
 | `date`, `status` (`played` · `planned` · `cancelled`), `title` | Las canceladas no se numeran ni cuentan |
-| `plannedStart`, `plannedEnd`, `actualStart`, `actualEnd` | Horas `HH:MM` (el fin puede pasar de medianoche). Vacío el previsto = duración prevista de la partida |
+| `actualStart`, `actualEnd` | Horario de juego, horas `HH:MM` (el fin puede pasar de medianoche). En una sesión planificada, el inicio es la hora prevista. La sesión no tiene horas previstas propias |
 | `breakMinutes`, `realHours` | Números opcionales: pausas a restar; o la duración real directa si no se apuntaron las horas |
 | `attendance` | `{ [playerId]: { present, characterId? } }`: los convocados; `present: false` es una ausencia |
 | `notes` | |

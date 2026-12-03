@@ -4,6 +4,7 @@ import { db, groupById, groups, loaded, playerById, players } from '@/app/state'
 import { href, navigate, route } from '@/app/router';
 import type { Group } from '@/domain/types';
 import { byName } from '@/domain/text';
+import { plural } from '@/domain/time';
 import { Icon } from '@/ui/Icon';
 import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
 import { Field, TextInput, Toggle } from '@/ui/form';
@@ -30,7 +31,7 @@ export function GroupsSection() {
             {groups.value.map(g => (
               <a key={g.id} class={`item ${g.id === id ? 'on' : ''} ${g.active ? '' : 'off'}`} href={href('grupos', g.id)}>
                 <Avatar name={g.name} color="var(--c-panel-2)" />
-                <span class="item-text"><b>{g.name}</b><span>{g.playerIds.length} jugadores{g.active ? '' : ' · inactivo'}</span></span>
+                <span class="item-text"><b>{g.name}</b><span>{[plural(g.playerIds.length, 'jugador', 'jugadores'), plural(campaignsOfGroup(g.id).length, 'partida', 'partidas'), g.active ? '' : 'inactivo'].filter(Boolean).join(' · ')}</span></span>
               </a>
             ))}
           </div>
@@ -109,7 +110,7 @@ Si ya no jugáis juntos, desmarca «Activo».`,
             </div>
           ))}
         </div>
-        <div class="form" style={{ marginTop: 'var(--sp-4)' }}>
+        <div class="add-players">
           <Field label="Añadir un jugador existente">
             <select class="input" value="" disabled={others.length === 0}
               onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) void save({ playerIds: [...g.playerIds, v] }); }}>
@@ -119,7 +120,7 @@ Si ya no jugáis juntos, desmarca «Activo».`,
           </Field>
           <Field label="Crear un jugador nuevo y añadirlo">
             <form class="row" onSubmit={addNew}>
-              <input class="input" value={newName} placeholder="Nombre" onInput={e => setNewName((e.currentTarget as HTMLInputElement).value)} />
+              <input class="input grow" value={newName} placeholder="Nombre del jugador" aria-label="Nombre del jugador nuevo" onInput={e => setNewName((e.currentTarget as HTMLInputElement).value)} />
               <button class="btn" type="submit" disabled={!newName.trim()}><Icon name="plus" />Crear</button>
             </form>
           </Field>
@@ -127,7 +128,7 @@ Si ya no jugáis juntos, desmarca «Activo».`,
       </section>
 
       <section class="panel">
-        <h2><Icon name="campaigns" />Partidas del grupo</h2>
+        <h2><Icon name="campaigns" />Partidas del grupo <span class="muted small">({campaignsOfGroup(id).length})</span></h2>
         <CampaignList groupId={id} />
       </section>
     </div>

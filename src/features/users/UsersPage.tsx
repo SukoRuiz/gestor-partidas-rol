@@ -10,7 +10,14 @@ import { Field, Select, Toggle } from '@/ui/form';
 import { confirmDialog, done, run, toast } from '@/ui/feedback';
 
 const roleOptions = ROLES.map(r => ({ value: r, label: ROLE_LABEL[r] }));
-const playerOptions = () => [{ value: '', label: '— Ninguno —' }, ...players.value.map(p => ({ value: p.id, label: p.name }))];
+/** Jugadores que se pueden vincular: con el rol master, solo los marcados como master (y el actual, avisando). */
+const playerOptions = (role: Role, current = '') => [
+  { value: '', label: '— Ninguno —' },
+  ...players.value
+    .filter(p => role !== 'master' || p.isMaster || p.id === current)
+    .map(p => ({ value: p.id, label: role === 'master' && !p.isMaster ? `${p.name} (no es master)` : p.name })),
+];
+const masterHint = () => (players.value.some(p => p.isMaster) ? 'Solo jugadores marcados como master' : 'Ningún jugador está marcado como master (se marca en Jugadores)');
 
 export function UsersPage() {
   if (!isAdmin.value) return <div class="panel"><Empty icon="lock" title="Solo para el administrador" /></div>;
@@ -53,7 +60,7 @@ function UserRow({ u }: { u: WithId<AppUser> }) {
     <tr>
       <td>{u.id}{self && <span class="muted"> (tú)</span>}</td>
       <td><Select value={u.role} options={roleOptions} ariaLabel="Rol" disabled={self} onChange={(r: Role) => save({ role: r })} /></td>
-      <td><Select value={u.playerId ?? ''} options={playerOptions()} ariaLabel="Jugador vinculado" onChange={v => save({ playerId: v || undefined })} /></td>
+      <td><Select value={u.playerId ?? ''} options={playerOptions(u.role, u.playerId)} ariaLabel="Jugador vinculado" onChange={v => save({ playerId: v || undefined })} /></td>
       <td><Toggle label="" checked={u.active} disabled={self} onChange={v => save({ active: v })} /></td>
       <td><IconButton icon="trash" label="Quitar acceso" danger disabled={self} onClick={remove} /></td>
     </tr>
@@ -83,9 +90,14 @@ function AddUser() {
         <Field label="Correo de Google" hint={exists ? 'Ya tiene acceso' : undefined}>
           <input class="input" type="email" value={email} placeholder="nombre@gmail.com" onInput={e => setEmail((e.currentTarget as HTMLInputElement).value)} />
         </Field>
-        <Field label="Rol" hint={ROLE_HELP[role]}><Select value={role} options={roleOptions} onChange={setRole} /></Field>
-        <Field label="Jugador" hint={role === 'player' ? 'Obligatorio para el rol de jugador' : 'Opcional'}>
-          <Select value={playerId} options={playerOptions()} onChange={setPlayerId} />
+        <Field label="Rol" hint={ROLE_HELP[role]}>
+          <Select value={role} options={roleOptions} onChange={(r: Role) => {
+            setRole(r);
+            if (r === 'master' && playerId && !players.value.find(p => p.id === playerId)?.isMaster) setPlayerId('');
+          }} />
+        </Field>
+        <Field label="Jugador" hint={role === 'player' ? 'Obligatorio para el rol de jugador' : role === 'master' ? `Opcional. ${masterHint()}` : 'Opcional'}>
+          <Select value={playerId} options={playerOptions(role)} onChange={setPlayerId} />
         </Field>
       </div>
       <div class="row end" style={{ marginTop: 'var(--sp-4)' }}>

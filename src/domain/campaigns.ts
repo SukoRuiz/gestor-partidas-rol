@@ -1,15 +1,15 @@
 /* Partidas y sesiones: horas, asistencia, avance y ritmo.
  *
- * Definiciones (las mismas que la web anterior):
- *  - Horas previstas de una sesión: su horario previsto (inicio–fin); si no hay, la duración prevista
- *    por sesión de su partida.
- *  - Horas reales: horario real (inicio–fin) menos las pausas; si no hay horario, la duración escrita
- *    a mano. Sin nada de eso, la sesión no cuenta en horas reales.
+ * Definiciones:
+ *  - Horas previstas: las de la aventura (`plannedHours`), para toda la partida. Las sesiones no tienen
+ *    horas previstas propias.
+ *  - Horas jugadas de una sesión: su horario de juego (inicio–fin) menos las pausas; si no hay horario,
+ *    la duración escrita a mano. Sin nada de eso, la sesión no cuenta en horas.
  *  - Solo cuentan las sesiones jugadas. Las planificadas son futuras; las canceladas se cuentan aparte.
  *  - Asistencia: presentes / convocados (los jugadores que figuran en la sesión).
  */
 import type { Adventure, Attendance, Campaign, CampaignMember, CampaignStatus, Character, Session, SessionStatus, WithId } from './types';
-import { addDays, addMinutes, dayDiff, span, today } from './time';
+import { addDays, dayDiff, span, today } from './time';
 
 type Data<T> = Omit<T, 'createdAt' | 'updatedAt' | 'updatedBy'>;
 
@@ -39,8 +39,8 @@ export const sessionStatusLabel = (s: SessionStatus): string => SESSION_STATUS.f
 
 /* ---------- datos nuevos ---------- */
 
-export function newAdventure(gameId: string, name: string, duration = '', origin = ''): Data<Adventure> {
-  return { gameId, name: name.trim(), duration, origin, source: '', description: '', notes: '' };
+export function newAdventure(gameId: string, name: string, duration = '', origin = '', plannedHours?: number): Data<Adventure> {
+  return { gameId, name: name.trim(), duration, origin, source: '', plannedHours, description: '', notes: '' };
 }
 
 /** Jugadores de la partida sin repetir (la copia `memberIds`). */
@@ -53,15 +53,17 @@ export function newCampaign(p: {
   return {
     name: p.name.trim(), gameId: p.gameId, adventureId: p.adventureId, groupId: p.groupId, masterId: p.masterId,
     members: p.members, memberIds: memberIdsOf(p.members), layoutId: p.layoutId || undefined, status: 'active',
-    description: '', startDate: p.startDate ?? today(), endDate: '', frequencyDays: 7, plannedSessionHours: 4,
-    targetHours: undefined, defaultStartTime: '',
+    description: '', startDate: p.startDate ?? today(), endDate: '', frequencyDays: 7, defaultStartTime: '',
   };
 }
 
-/** El personaje que se propone para un jugador en una partida: si tiene una sola ficha activa de ese juego. */
+/**
+ * El personaje que se pone a un jugador en una partida: su ficha activa de ese juego (si tiene varias,
+ * la cambiada más recientemente). Sin fichas activas, ninguno.
+ */
 export function suggestCharacter(playerId: string, gameId: string, chars: WithId<Character>[]): string | undefined {
   const mine = chars.filter(c => c.playerId === playerId && c.gameId === gameId && c.status === 'active');
-  return mine.length === 1 ? mine[0]!.id : undefined;
+  return mine.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0]?.id;
 }
 
 /** Jugadores de la partida + los de la asistencia (la copia `memberIds` de una sesión). */
@@ -74,20 +76,11 @@ export function newSession(c: WithId<Campaign>, date = today()): Data<Session> {
   for (const m of c.members) attendance[m.playerId] = m.characterId ? { present: true, characterId: m.characterId } : { present: true };
   return {
     campaignId: c.id, memberIds: sessionMemberIds(c, attendance), date, status: date > today() ? 'planned' : 'played', title: '',
-    plannedStart: c.defaultStartTime,
-    plannedEnd: addMinutes(c.defaultStartTime, c.plannedSessionHours != null ? c.plannedSessionHours * 60 : undefined),
-    actualStart: '', actualEnd: '', attendance, notes: '',
+    actualStart: c.defaultStartTime, actualEnd: '', attendance, notes: '',
   };
 }
 
 /* ---------- horas ---------- */
-
-export function plannedMin(s: Pick<Session, 'plannedStart' | 'plannedEnd'>, c?: Pick<Campaign, 'plannedSessionHours'> | null): number | null {
-  const m = span(s.plannedStart, s.plannedEnd);
-  if (m != null) return m;
-  const h = c?.plannedSessionHours;
-  return h != null && h > 0 ? Math.round(h * 60) : null;
-}
 
 export function realMin(s: Pick<Session, 'actualStart' | 'actualEnd' | 'breakMinutes' | 'realHours'>): number | null {
   const m = span(s.actualStart, s.actualEnd);
@@ -100,7 +93,7 @@ export function realMin(s: Pick<Session, 'actualStart' | 'actualEnd' | 'breakMin
 
 export const bySessionDate = (a: Session, b: Session): number =>
   (a.date || '').localeCompare(b.date || '')
-  || (a.plannedStart || a.actualStart || '').localeCompare(b.plannedStart || b.actualStart || '');
+  || (a.actualStart || '').localeCompare(b.actualStart || '');
 
 /** Número de cada sesión dentro de su partida (las canceladas no se numeran). */
 export function numberSessions(sessions: WithId<Session>[]): Map<string, number> {
@@ -146,15 +139,9 @@ export interface Summary {
   played: number;
   cancelled: number;
   upcoming: Session[];
-  /** Minutos previstos y reales sumados (de las jugadas que los tienen). */
-  planned: number;
+  /** Minutos jugados sumados y cuántas sesiones jugadas los tienen. */
   real: number;
-  withPlanned: number;
   withReal: number;
-  /** Solo sesiones con ambos valores, para comparar. */
-  cmpPlanned: number;
-  cmpReal: number;
-  cmpCount: number;
   convocations: number;
   presences: number;
   first: string | null;
@@ -165,30 +152,25 @@ export interface Summary {
   maxInterval: number | null;
   attendance: number | null;
   avgReal: number | null;
-  avgPlanned: number | null;
-  deviation: number | null;
-  deviationPct: number | null;
   sinceLast: number | null;
 }
 
 /** Estadísticas de un conjunto de sesiones (de cualquier estado). */
-export function summarize(sessions: Session[], campaignsById: Map<string, Pick<Campaign, 'plannedSessionHours'>>, now = today()): Summary {
+export function summarize(sessions: Session[], now = today()): Summary {
   const played = sessions.filter(s => s.status === 'played').sort(bySessionDate);
   const out: Summary = {
     played: played.length,
     cancelled: sessions.filter(s => s.status === 'cancelled').length,
     upcoming: sessions.filter(s => s.status === 'planned').sort(bySessionDate),
-    planned: 0, real: 0, withPlanned: 0, withReal: 0, cmpPlanned: 0, cmpReal: 0, cmpCount: 0,
+    real: 0, withReal: 0,
     convocations: 0, presences: 0,
     first: played[0]?.date || null, last: played.at(-1)?.date || null,
     intervals: [], avgInterval: null, medInterval: null, maxInterval: null,
-    attendance: null, avgReal: null, avgPlanned: null, deviation: null, deviationPct: null, sinceLast: null,
+    attendance: null, avgReal: null, sinceLast: null,
   };
   for (const s of played) {
-    const p = plannedMin(s, campaignsById.get(s.campaignId)), r = realMin(s);
-    if (p != null) { out.planned += p; out.withPlanned++; }
+    const r = realMin(s);
     if (r != null) { out.real += r; out.withReal++; }
-    if (p != null && r != null) { out.cmpPlanned += p; out.cmpReal += r; out.cmpCount++; }
     const att = attendanceList(s);
     out.convocations += att.length;
     out.presences += att.filter(a => a.present).length;
@@ -203,49 +185,49 @@ export function summarize(sessions: Session[], campaignsById: Map<string, Pick<C
   }
   out.attendance = out.convocations ? out.presences / out.convocations : null;
   out.avgReal = out.withReal ? out.real / out.withReal : null;
-  out.avgPlanned = out.withPlanned ? out.planned / out.withPlanned : null;
-  out.deviation = out.cmpCount ? out.cmpReal - out.cmpPlanned : null;
-  out.deviationPct = out.cmpPlanned ? out.deviation! / out.cmpPlanned : null;
   out.sinceLast = out.last ? dayDiff(out.last, now) : null;
   return out;
 }
 
 export interface Progress {
   sum: Summary;
-  /** Objetivo en minutos (null si la partida no tiene horas totales previstas). */
+  /** Horas previstas de la aventura, en minutos (null si la aventura no las tiene). */
   target: number | null;
   real: number;
   start?: string | null;
   pct?: number;
   remaining?: number;
   done?: boolean;
-  /** Plan: sesiones previstas, fin previsto, lo que se esperaría llevar hoy y diferencia. */
-  plannedSessions?: number;
+  /** Duración media de las sesiones jugadas (minutos), con la que se calcula el resto. */
+  perSession?: number;
+  /** Sesiones que faltan a esa duración media. */
+  sessionsLeft?: number;
+  /** Con la periodicidad prevista: fin previsto, lo que se esperaría llevar hoy y diferencia. */
   plannedEnd?: string;
   expectedNow?: number;
   vsPlan?: number;
-  /** Estimación al ritmo real. */
-  sessionsLeft?: number;
+  /** Al ritmo real (días medios entre sesiones): fin estimado. */
   estEnd?: string | null;
   /** Días de retraso (+) o adelanto (−) del fin estimado respecto al previsto. */
   delayDays?: number;
-  /** Minutos reales por mes desde el inicio. */
+  /** Minutos jugados por mes desde el inicio. */
   perMonth?: number;
 }
 
 /**
- * Avance de una partida hacia su objetivo de horas (`targetHours`), con todas sus sesiones.
- *  - Plan: con la duración prevista por sesión y la periodicidad, las sesiones previstas, la fecha de
- *    fin prevista y lo que se esperaría llevar hoy.
- *  - Estimación: al ritmo real (duración media y días medios entre sesiones), las sesiones que faltan
- *    y la fecha de fin estimada.
+ * Avance de una partida hacia las horas previstas de su aventura, con todas sus sesiones.
+ * Se usa la duración media real de las sesiones jugadas:
+ *  - Plan: sesiones a la periodicidad prevista desde el inicio → fin previsto y lo esperado hoy.
+ *  - Estimación: al ritmo real (días medios entre sesiones) → fin estimado.
+ * El retraso compara ambas fechas: mide si se juega tan a menudo como se previó.
  */
-export function progress(c: WithId<Campaign>, sessions: Session[], now = today()): Progress {
-  const sum = summarize(sessions, new Map([[c.id, c]]), now);
-  const T = c.targetHours && c.targetHours > 0 ? c.targetHours : null;
-  const per = c.plannedSessionHours && c.plannedSessionHours > 0 ? c.plannedSessionHours : null;
+export function progress(
+  c: WithId<Campaign>, adventure: Pick<Adventure, 'plannedHours'> | null | undefined, sessions: Session[], now = today(),
+): Progress {
+  const sum = summarize(sessions, now);
+  const T = adventure?.plannedHours && adventure.plannedHours > 0 ? adventure.plannedHours : null;
   const freq = c.frequencyDays || 0;
-  const out: Progress = { sum, target: T != null ? T * 60 : null, real: sum.real };
+  const out: Progress = { sum, target: T != null ? Math.round(T * 60) : null, real: sum.real };
   if (out.target == null) return out;
   const target = out.target;
   const start = c.startDate || sum.first || null;
@@ -253,29 +235,27 @@ export function progress(c: WithId<Campaign>, sessions: Session[], now = today()
   out.pct = sum.real / target;
   out.remaining = Math.max(0, target - sum.real);
   out.done = out.remaining === 0;
-  if (per) {
-    out.plannedSessions = Math.ceil(target / (per * 60));
-    if (start && freq) {
-      out.plannedEnd = addDays(start, (out.plannedSessions - 1) * freq);
-      const elapsed = dayDiff(start, now);
-      out.expectedNow = elapsed < 0 ? 0 : Math.min(target, (Math.floor(elapsed / freq) + 1) * per * 60);
-      out.vsPlan = sum.real - out.expectedNow;
-    }
+  if (start && sum.last) out.perMonth = sum.real / Math.max(1, dayDiff(start, sum.last) / 30.44);
+  if (out.done) { out.estEnd = sum.last; return out; }
+  const per = sum.avgReal;
+  if (!per) return out;
+  out.perSession = per;
+  out.sessionsLeft = Math.ceil(out.remaining / per);
+  if (start && freq) {
+    const total = Math.ceil(target / per);
+    out.plannedEnd = addDays(start, (total - 1) * freq);
+    const elapsed = dayDiff(start, now);
+    out.expectedNow = elapsed < 0 ? 0 : Math.min(target, (Math.floor(elapsed / freq) + 1) * per);
+    out.vsPlan = sum.real - out.expectedNow;
   }
-  const avg = sum.avgReal ?? (per ? per * 60 : null);
   const interval = sum.avgInterval ?? (freq || null);
-  if (out.done) out.estEnd = sum.last;
-  else if (avg) {
-    out.sessionsLeft = Math.ceil(out.remaining / avg);
-    if (interval) {
-      // la próxima sesión: tras la última al ritmo medio, pero no antes de hoy
-      let next = sum.last ? addDays(sum.last, interval) : (start && start > now ? start : now);
-      if (next < now) next = now;
-      out.estEnd = addDays(next, (out.sessionsLeft - 1) * interval);
-    }
+  if (interval) {
+    // la próxima sesión: tras la última al ritmo medio, pero no antes de hoy
+    let next = sum.last ? addDays(sum.last, interval) : (start && start > now ? start : now);
+    if (next < now) next = now;
+    out.estEnd = addDays(next, (out.sessionsLeft - 1) * interval);
   }
   if (out.estEnd && out.plannedEnd) out.delayDays = dayDiff(out.plannedEnd, out.estEnd);
-  if (start && sum.last) out.perMonth = sum.real / Math.max(1, dayDiff(start, sum.last) / 30.44);
   return out;
 }
 
@@ -285,26 +265,24 @@ export interface PlayerStats {
   conv: number;
   pres: number;
   real: number;
-  planned: number;
   last: string | null;
   campaigns: Set<string>;
   pct: number | null;
 }
 
 /** Asistencia y horas por jugador (sesiones jugadas). */
-export function byPlayer(sessions: Session[], campaignsById: Map<string, Pick<Campaign, 'plannedSessionHours'>>): PlayerStats[] {
+export function byPlayer(sessions: Session[]): PlayerStats[] {
   const m = new Map<string, PlayerStats>();
   for (const s of sessions) {
     if (s.status !== 'played') continue;
-    const r = realMin(s), p = plannedMin(s, campaignsById.get(s.campaignId));
+    const r = realMin(s);
     for (const a of attendanceList(s)) {
-      const e = m.get(a.playerId) ?? { playerId: a.playerId, conv: 0, pres: 0, real: 0, planned: 0, last: null, campaigns: new Set<string>(), pct: null };
+      const e = m.get(a.playerId) ?? { playerId: a.playerId, conv: 0, pres: 0, real: 0, last: null, campaigns: new Set<string>(), pct: null };
       e.conv++;
       e.campaigns.add(s.campaignId);
       if (a.present) {
         e.pres++;
         if (r != null) e.real += r;
-        if (p != null) e.planned += p;
         if (!e.last || s.date > e.last) e.last = s.date;
       }
       m.set(a.playerId, e);

@@ -2,16 +2,15 @@
 import { byPlayer, campaignStatusLabel } from '@/domain/campaigns';
 import { fmtDay, fmtHours, fmtPct, fmtRelativeDay } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
-import { campaigns, characterById, gameById, sessions } from '@/app/state';
+import { characterById, gameById, sessions } from '@/app/state';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip } from '@/ui/bits';
 import { campaignsSorted } from './CampaignsSection';
 
 export function PlayerCampaigns({ playerId }: { playerId: string }) {
-  const cmap = new Map(campaigns.value.map(c => [c.id, c]));
   const mine = sessions.value.filter(s => playerId in (s.attendance ?? {}));
-  const total = byPlayer(mine, cmap).find(e => e.playerId === playerId);
+  const total = byPlayer(mine).find(e => e.playerId === playerId);
   const list = campaignsSorted().filter(c => c.masterId === playerId || c.members.some(m => m.playerId === playerId) || mine.some(s => s.campaignId === c.id));
   return (
     <section class="panel">
@@ -29,7 +28,7 @@ export function PlayerCampaigns({ playerId }: { playerId: string }) {
             <tbody>
               {list.map(c => {
                 const g = gameById(c.gameId);
-                const e = byPlayer(mine.filter(s => s.campaignId === c.id), cmap).find(x => x.playerId === playerId);
+                const e = byPlayer(mine.filter(s => s.campaignId === c.id)).find(x => x.playerId === playerId);
                 const m = c.members.find(x => x.playerId === playerId);
                 const ch = m?.characterId ? characterById(m.characterId) : null;
                 return (

@@ -1,11 +1,11 @@
 /* Una partida: resumen y avance, sesiones, jugadores con su ficha y datos de la partida. */
 import { useState } from 'preact/hooks';
-import type { Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
+import type { Adventure, Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
 import {
-  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignStatusLabel, frequencyLabel, numberSessions, plannedMin,
+  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignStatusLabel, frequencyLabel, numberSessions,
   progress, realMin, sessionStatusLabel, suggestCharacter, type Progress,
 } from '@/domain/campaigns';
-import { dayDiff, fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, fmtSigned, plural, today } from '@/domain/time';
+import { dayDiff, fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, plural, today } from '@/domain/time';
 import { characterLabel, newCharacter, statusLabel } from '@/domain/characters';
 import { byName } from '@/domain/text';
 import {
@@ -22,7 +22,8 @@ import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { exportPdf, layoutFor, printSheets, type PrintItem } from '@/sheet/print';
 import { optionLabel } from '@/features/adventures/AdventuresTab';
 import { SessionDialog } from './SessionDialog';
-import { deleteCampaign, saveMembers } from './ops';
+import { campaignsOfAdventure, deleteCampaign, saveMembers } from './ops';
+import { masterOptions } from './masters';
 
 const TABS = [
   { id: '', label: 'Sesiones' },
@@ -41,7 +42,8 @@ export function CampaignPage({ id }: { id: string }) {
   const adv = adventureById(c.adventureId);
   const group = groupById(c.groupId);
   const ss = sessionsOf(c.id);
-  const pr = progress(c, ss);
+  const pr = progress(c, adv, ss);
+  const noSheet = c.members.filter(m => !m.characterId || !characterById(m.characterId));
   const tab = route.value.rest[0] ?? '';
   const l = lists.value;
 
@@ -103,9 +105,16 @@ export function CampaignPage({ id }: { id: string }) {
           {staff && <IconButton icon="trash" label="Borrar partida" danger onClick={remove} />}
         </>} />
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
+      {staff && noSheet.length > 0 && (
+        <p class="notice" role="status">
+          <b>{noSheet.length === 1 ? 'Un jugador no tiene' : `${noSheet.length} jugadores no tienen`} ficha asignada:</b>{' '}
+          {noSheet.map(m => playerName(m.playerId)).join(', ')}.{' '}
+          {tab !== 'jugadores' && <a href={href('partidas', c.id, 'jugadores')}>Asignarlas en «Jugadores y fichas»</a>}
+        </p>
+      )}
 
       <div class="grid">
-        <ProgressPanel c={c} pr={pr} />
+        <ProgressPanel c={c} adv={adv} pr={pr} />
         <div class="panel kpi c3">
           <small>Sesiones</small>
           <b>{pr.sum.played}</b>
@@ -123,7 +132,7 @@ export function CampaignPage({ id }: { id: string }) {
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('partidas', c.id, t.id || undefined)}>
             {t.label}
             {t.id === '' && ss.length > 0 && <span class="soon-tag">{ss.length}</span>}
-            {t.id === 'jugadores' && <span class="soon-tag">{c.members.length}</span>}
+            {t.id === 'jugadores' && <span class={`soon-tag ${noSheet.length ? 'warn' : ''}`} title={noSheet.length ? `${noSheet.length} sin ficha` : undefined}>{c.members.length}</span>}
           </a>
         ))}
       </Tabs>
@@ -139,7 +148,7 @@ export function CampaignPage({ id }: { id: string }) {
 
 /* ---------- avance ---------- */
 
-function ProgressPanel({ c, pr }: { c: WithId<Campaign>; pr: Progress }) {
+function ProgressPanel({ c, adv, pr }: { c: WithId<Campaign>; adv: WithId<Adventure> | null; pr: Progress }) {
   const s = pr.sum;
   if (pr.target == null) {
     return (
@@ -147,7 +156,8 @@ function ProgressPanel({ c, pr }: { c: WithId<Campaign>; pr: Progress }) {
         <small>Horas jugadas</small>
         <b>{fmtHours(s.withReal ? s.real : null)}</b>
         <span class="muted small">
-          Pon las <a href={href('partidas', c.id, 'datos')}>horas totales previstas</a> para ver el avance frente a lo previsto y cuándo terminaría al ritmo actual.
+          {adv ? <>Pon las <a href={href('partidas', c.id, 'datos')}>horas previstas de la aventura</a> para ver el avance y cuándo terminaría al ritmo actual.</>
+            : 'La aventura de esta partida ya no existe.'}
         </span>
       </div>
     );
@@ -159,24 +169,25 @@ function ProgressPanel({ c, pr }: { c: WithId<Campaign>; pr: Progress }) {
       : <span class="ok">{weeks(pr.delayDays)} antes de lo previsto</span>;
   return (
     <div class="panel kpi c6">
-      <small>Avance hacia el objetivo</small>
-      <b>{fmtHours(pr.real)} <span class="muted kpi-of">de {fmtHours(pr.target)}</span></b>
-      <div class="prog prog-mark" title={`${fmtPct(pr.pct)} del objetivo`}>
+      <small>Avance de la aventura</small>
+      <b>{fmtHours(pr.real)} <span class="muted kpi-of">de {fmtHours(pr.target)} previstas</span></b>
+      <div class="prog prog-mark" title={`${fmtPct(pr.pct)} de las horas previstas`}>
         <i style={{ width: `${Math.min(1, pr.pct ?? 0) * 100}%` }} />
-        {mark != null && <span class="prog-tick" style={{ left: `${Math.min(1, Math.max(0, mark)) * 100}%` }} title="Lo previsto a día de hoy" />}
+        {mark != null && <span class="prog-tick" style={{ left: `${Math.min(1, Math.max(0, mark)) * 100}%` }} title="Lo que se llevaría hoy con la periodicidad prevista" />}
       </div>
       <span class="muted small" style={{ marginTop: '6px' }}>
-        {pr.done ? <>Objetivo cumplido{pr.estEnd ? ` el ${fmtDate(pr.estEnd)}` : ''}</> : <>
+        {pr.done ? <>Horas previstas cumplidas{pr.estEnd ? ` el ${fmtDate(pr.estEnd)}` : ''}</> : <>
           {fmtPct(pr.pct)} · faltan {fmtHours(pr.remaining)}
           {pr.sessionsLeft != null && <> (unas {plural(pr.sessionsLeft, 'sesión', 'sesiones')})</>}
           {pr.estEnd && <> · al ritmo actual acaba el <b class="text">{fmtDate(pr.estEnd)}</b></>}
           {delay && <> ({delay})</>}
+          {pr.perSession == null && <> · el ritmo se calcula con las sesiones jugadas</>}
         </>}
       </span>
       <span class="muted small">
         {[
-          pr.plannedSessions && `Plan: ${plural(pr.plannedSessions, 'sesión', 'sesiones')} de ${fmtNum(c.plannedSessionHours)} h${pr.plannedEnd ? `, fin ${fmtDate(pr.plannedEnd)}` : ''}`,
-          pr.vsPlan != null && (pr.vsPlan >= 0 ? `${fmtHours(pr.vsPlan)} por delante del plan` : `${fmtHours(-pr.vsPlan)} por detrás del plan`),
+          pr.perSession != null && `sesiones de ${fmtDuration(pr.perSession)} de media`,
+          pr.plannedEnd && `${frequencyLabel(c.frequencyDays).toLowerCase()} acabaría el ${fmtDate(pr.plannedEnd)}`,
           s.avgInterval != null && `una sesión cada ${fmtNum(s.avgInterval)} días`,
           pr.perMonth != null && `${fmtHours(pr.perMonth)} al mes`,
         ].filter(Boolean).join(' · ')}
@@ -199,23 +210,21 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
         ) : (
           <div class="table-wrap">
             <table class="table sessions">
-              <thead><tr><th>Nº</th><th>Fecha</th><th>Sesión</th><th class="num hide-sm">Previstas</th><th class="num">Reales</th><th class="num hide-sm">Desv.</th><th class="num">Asist.</th></tr></thead>
+              <thead><tr><th>Nº</th><th>Fecha</th><th>Sesión</th><th class="num">Horas</th><th class="num">Asist.</th></tr></thead>
               <tbody>
                 {list.map(s => {
-                  const p = plannedMin(s, c), r = realMin(s), att = attendanceList(s);
+                  const r = realMin(s), att = attendanceList(s);
                   const played = s.status === 'played';
                   return (
                     <tr key={s.id} class={`click st-${s.status}`} tabIndex={0} onClick={() => isStaff.value && onOpen(s)}
                       onKeyDown={e => { if (e.key === 'Enter' && isStaff.value) onOpen(s); }}>
                       <td class="muted">{nums.get(s.id) ?? '—'}</td>
-                      <td class="nowrap">{fmtDay(s.date, now)}{s.status === 'planned' && s.plannedStart ? ` · ${s.plannedStart}` : ''}</td>
+                      <td class="nowrap">{fmtDay(s.date, now)}{s.status === 'planned' && (s.actualStart || c.defaultStartTime) ? ` · ${s.actualStart || c.defaultStartTime}` : ''}</td>
                       <td>
                         {s.title ? <b>{s.title}</b> : <span class="muted">{played ? 'Sin título' : ''}</span>}
                         {!played && <> <Chip tone={s.status === 'cancelled' ? 'danger' : undefined}>{sessionStatusLabel(s.status)}</Chip></>}
                       </td>
-                      <td class="num hide-sm">{fmtDuration(p)}</td>
                       <td class="num">{played ? fmtDuration(r) : '—'}</td>
-                      <td class={`num hide-sm ${played && p != null && r != null ? (r >= p ? 'ok' : 'bad') : ''}`}>{played && p != null && r != null ? fmtSigned(r - p) : '—'}</td>
                       <td class="num">{att.length ? `${att.filter(a => a.present).length}/${att.length}` : '—'}</td>
                     </tr>
                   );
@@ -341,6 +350,8 @@ function DataTab({ c }: { c: WithId<Campaign> }) {
   const save = (patch: Partial<Data<Campaign>>) => run(() => db().repos.campaigns.update(c.id, patch));
   const gameAdvs = adventures.value.filter(a => a.gameId === c.gameId);
   const gl = layoutsOf(c.gameId).filter(l => l.pages.length);
+  const adv = adventureById(c.adventureId);
+  const others = adv ? campaignsOfAdventure(adv.id).filter(x => x.id !== c.id).length : 0;
   const defaultLayout = g ? layoutFor(g, gl) : null;
   return (
     <section class="panel">
@@ -368,7 +379,7 @@ function DataTab({ c }: { c: WithId<Campaign> }) {
         </Field>
         <Field label="Master">
           <select class="input" value={c.masterId} onChange={e => void save({ masterId: (e.currentTarget as HTMLSelectElement).value })}>
-            {players.value.filter(p => p.active || p.id === c.masterId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {masterOptions(c.masterId).map(p => <option key={p.id} value={p.id}>{p.name}{p.isMaster ? '' : ' (no es master)'}</option>)}
           </select>
         </Field>
         <Field label="Layout de las fichas" hint="Con el que se ven e imprimen las fichas de la partida">
@@ -392,25 +403,26 @@ function DataTab({ c }: { c: WithId<Campaign> }) {
           </select>
         </Field>
         <Field label="Hora habitual de inicio"><DateTimeInput type="time" value={c.defaultStartTime} onCommit={v => save({ defaultStartTime: v })} /></Field>
-        <Field label="Duración prevista por sesión (h)">
-          <NumberInput value={c.plannedSessionHours} placeholder="p. ej. 4" onCommit={v => save({ plannedSessionHours: v })} />
-        </Field>
-        <Field label="Horas totales previstas (h)" hint="En cuántas horas de juego debería terminarse: con esto se calcula el avance">
-          <NumberInput value={c.targetHours} placeholder="p. ej. 40" onCommit={v => save({ targetHours: v })} />
-        </Field>
+        {adv && (
+          <Field label="Horas previstas" hint={`Se guardan en la aventura${others ? ` (también cuentan en sus otras ${plural(others, 'partida', 'partidas')})` : ''}: con ellas se calcula el avance`}>
+            <NumberInput value={adv.plannedHours} placeholder="p. ej. 40" ariaLabel="Horas previstas de la aventura"
+              onCommit={v => run(() => db().repos.adventures.update(adv.id, { plannedHours: v }))} />
+          </Field>
+        )}
       </div>
     </section>
   );
 }
 
 function ReadOnlyData({ c }: { c: WithId<Campaign> }) {
+  const adv = adventureById(c.adventureId);
   const since = c.startDate ? dayDiff(c.startDate, today()) : null;
   return (
     <section class="panel">
       <dl class="dl">
         <dt>Empezó</dt><dd>{fmtDate(c.startDate)}{since != null && since > 0 ? ` (hace ${plural(since, 'día', 'días')})` : ''}</dd>
         <dt>Periodicidad</dt><dd>{frequencyLabel(c.frequencyDays)}{c.defaultStartTime ? `, a las ${c.defaultStartTime}` : ''}</dd>
-        <dt>Duración por sesión</dt><dd>{c.plannedSessionHours != null ? `${fmtNum(c.plannedSessionHours)} h` : '—'}</dd>
+        <dt>Horas previstas</dt><dd>{adv?.plannedHours != null ? `${fmtNum(adv.plannedHours)} h` : '—'}</dd>
         {c.description && <><dt>Descripción</dt><dd class="pre">{c.description}</dd></>}
       </dl>
     </section>

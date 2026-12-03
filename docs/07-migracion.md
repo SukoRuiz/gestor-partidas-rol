@@ -39,7 +39,9 @@ Se puede ensayar todas las veces que haga falta contra un proyecto vacío.
 | `players` (`name`, `contact`, `notes`, `active`) | `players` (`name`, `active`) + `playerNotes` (`contact`, `notes`) |
 | — | **Un grupo** con todos los jugadores (D23) |
 | `campaigns` | `campaigns` + `gameId` + **una aventura por partida** (mismo nombre; origen "publicada"; duración "campaña") + `groupId` + `masterId` + `memberIds` |
-| `campaigns.frequency`, `plannedHours`, `defaultStart` | `frequencyDays`, `plannedSessionHours`, `defaultStartTime` |
+| `campaigns.frequency`, `defaultStart` | `frequencyDays`, `defaultStartTime` |
+| Objetivo de horas de la partida | `plannedHours` de **su aventura** (D40). La duración prevista por sesión y el horario previsto de las sesiones no se migran |
+| Master de las partidas | Su jugador con `isMaster: true` (D41) |
 | `campaigns.status` (`activa`, `en pausa`, `terminada`) | `active`, `paused`, `finished` |
 | `sessions` | `sessions` + `memberIds`; `breakMin` → `breakMinutes`; estados `jugada/planificada/cancelada` → `played/planned/cancelled` |
 | Correos autorizados en las reglas | `users`: admin (tú) y master |

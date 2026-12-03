@@ -2,10 +2,11 @@
 import { useState } from 'preact/hooks';
 import type { Campaign, CampaignMember, CampaignStatus, WithId } from '@/domain/types';
 import { CAMPAIGN_STATUS, campaignStatusLabel, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
-import { fmtDay, fmtHours, fmtPct, fmtRelativeDay, plural, today } from '@/domain/time';
+import { fmtDay, fmtHours, fmtNum, fmtPct, fmtRelativeDay, parseNumber, plural, today } from '@/domain/time';
+import { characterLabel } from '@/domain/characters';
 import { byName, matches } from '@/domain/text';
 import {
-  adventureById, adventures, campaigns, characters, db, gameById, games, groupById, groups, isStaff, lists, loaded, me, playerName, players, sessionsOf,
+  adventureById, adventures, campaigns, characterById, characters, db, gameById, games, groupById, groups, isStaff, lists, loaded, playerName, players, sessionsOf,
 } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { BatchOp } from '@/data';
@@ -13,6 +14,7 @@ import { Icon } from '@/ui/Icon';
 import { Chip, Empty, Loading, PageHeader } from '@/ui/bits';
 import { done } from '@/ui/feedback';
 import { CampaignPage } from './CampaignPage';
+import { defaultMaster, masterOptions } from './masters';
 
 export function CampaignsSection() {
   const id = route.value.id;
@@ -89,7 +91,8 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
   const group = groupById(c.groupId);
   const ss = sessionsOf(c.id);
   const { last, next } = lastAndNext(ss);
-  const pr = progress(c, ss);
+  const pr = progress(c, adv, ss);
+  const noSheet = c.members.filter(m => !m.characterId || !characterById(m.characterId)).length;
   const played = pr.sum.played;
   const tone = CAMPAIGN_STATUS.find(s => s.id === c.status)?.tone;
   return (
@@ -102,6 +105,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
       <h3>{c.name}</h3>
       <div class="muted small">
         {[adv && adv.name !== c.name ? adv.name : '', group?.name, `master ${playerName(c.masterId)}`, plural(c.members.length, 'jugador', 'jugadores')].filter(Boolean).join(' · ')}
+        {noSheet > 0 && c.status !== 'finished' && <span class="gold"> · {noSheet} sin ficha</span>}
       </div>
       {pr.target != null && (
         <div class="card-prog">
@@ -111,7 +115,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
       )}
       <div class="small card-foot">
         <span>{plural(played, 'sesión', 'sesiones')}{pr.sum.withReal ? ` · ${fmtHours(pr.sum.real)}` : ''}</span>
-        {next ? <span class="gold">Próxima: {fmtDay(next.date)}{next.plannedStart ? ` · ${next.plannedStart}` : ''}</span>
+        {next ? <span class="gold">Próxima: {fmtDay(next.date)}{next.actualStart || c.defaultStartTime ? ` · ${next.actualStart || c.defaultStartTime}` : ''}</span>
           : last ? <span class="muted">Última: {fmtRelativeDay(last)}</span> : <span class="muted">Sin sesiones</span>}
       </div>
     </a>
@@ -131,12 +135,12 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
   const [advName, setAdvName] = useState('');
   const [advDuration, setAdvDuration] = useState(lists.value.adventureDurations.find(o => o.id === 'campana')?.id ?? lists.value.adventureDurations[0]?.id ?? '');
   const [advOrigin, setAdvOrigin] = useState(lists.value.adventureOrigins[0]?.id ?? '');
-  const myPlayer = me.value?.playerId ?? '';
-  const [masterId, setMasterId] = useState(myPlayer);
+  const [advHours, setAdvHours] = useState('');
+  const [masterId, setMasterId] = useState(defaultMaster);
   const firstGroup = groupId || groups.value.find(g => g.active)?.id || '';
   const [kid, setKid] = useState(firstGroup);
   const groupMembers = (id: string) => (groupById(id)?.playerIds ?? []).filter(p => players.value.some(x => x.id === p && x.active));
-  const [picked, setPicked] = useState<string[]>(() => groupMembers(firstGroup).filter(p => p !== myPlayer));
+  const [picked, setPicked] = useState<string[]>(() => groupMembers(firstGroup).filter(p => p !== masterId));
   const [extra, setExtra] = useState<string[]>([]);
 
   const changeGame = (id: string) => {
@@ -157,6 +161,9 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
   const shownPlayers = [...inGroup, ...extra.filter(p => !inGroup.includes(p))];
   const others = players.value.filter(p => p.active && !shownPlayers.includes(p.id)).sort(byName);
   const newAdv = advId === NEW_ADV;
+  const chosenAdv = newAdv ? null : adventureById(advId);
+  const sheetOf = (pid: string) => suggestCharacter(pid, gid, characters.value);
+  const withoutSheet = picked.filter(pid => !sheetOf(pid));
   const valid = !!gid && !!name.trim() && !!masterId && (!newAdv || !!(advName.trim() || name.trim()));
 
   const create = async (e: Event) => {
@@ -167,10 +174,10 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
     let adventureId = advId;
     if (newAdv) {
       adventureId = r.adventures.newId();
-      ops.push({ op: 'set', col: 'adventures', id: adventureId, data: newAdventure(gid, advName.trim() || name.trim(), advDuration, advOrigin) });
+      ops.push({ op: 'set', col: 'adventures', id: adventureId, data: newAdventure(gid, advName.trim() || name.trim(), advDuration, advOrigin, parseNumber(advHours)) });
     }
     const members: CampaignMember[] = picked.map(pid => {
-      const ch = suggestCharacter(pid, gid, characters.value);
+      const ch = sheetOf(pid);
       return ch ? { playerId: pid, characterId: ch } : { playerId: pid };
     }).sort((a, b) => playerName(a.playerId).localeCompare(playerName(b.playerId), 'es'));
     const id = r.campaigns.newId();
@@ -221,8 +228,17 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
                       {lists.value.adventureOrigins.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
                     </select>
                   </label>
+                  <label class="field-main">
+                    <span class="field-label">Horas previstas</span>
+                    <input class="input" inputMode="decimal" value={advHours} placeholder="p. ej. 40" onInput={e => setAdvHours((e.currentTarget as HTMLInputElement).value)} />
+                  </label>
                 </div>
               </div>
+            )}
+            {chosenAdv && (
+              <p class="field-wide muted small" style={{ margin: '0' }}>
+                {chosenAdv.plannedHours ? `Aventura prevista para ${fmtNum(chosenAdv.plannedHours)} h de juego.` : 'La aventura no tiene horas previstas: se pueden poner después, en los datos de la partida.'}
+              </p>
             )}
             <label class="field-main">
               <span class="field-label">Grupo</span>
@@ -234,9 +250,10 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
             <label class="field-main">
               <span class="field-label">Master</span>
               <select class="input" value={masterId} required onChange={e => changeMaster((e.currentTarget as HTMLSelectElement).value)}>
-                <option value="">Elige quién dirige…</option>
-                {players.value.filter(p => p.active || p.id === masterId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="">{masterOptions().length ? 'Elige quién dirige…' : 'No hay jugadores marcados como master'}</option>
+                {masterOptions(masterId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
+              {!masterOptions().length && <span class="field-hint">Márcalo en <a href={href('jugadores')}>Jugadores</a> («Es master»).</span>}
             </label>
           </div>
 
@@ -244,19 +261,32 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
             <legend class="field-label">Jugadores ({picked.length})</legend>
             {shownPlayers.length === 0 && <p class="muted small">{kid ? 'El grupo no tiene jugadores activos.' : 'Añade jugadores abajo.'}</p>}
             <div class="check-grid">
-              {shownPlayers.filter(p => p !== masterId).map(pid => (
-                <label key={pid} class="check-row">
-                  <input type="checkbox" checked={picked.includes(pid)} onChange={e => toggle(pid, (e.currentTarget as HTMLInputElement).checked)} />
-                  <span>{playerName(pid)}{!inGroup.includes(pid) && <span class="muted small"> · de fuera</span>}</span>
-                </label>
-              ))}
+              {shownPlayers.filter(p => p !== masterId).map(pid => {
+                const ch = sheetOf(pid) ? characterById(sheetOf(pid)!) : null;
+                return (
+                  <label key={pid} class="check-row">
+                    <input type="checkbox" checked={picked.includes(pid)} onChange={e => toggle(pid, (e.currentTarget as HTMLInputElement).checked)} />
+                    <span>
+                      {playerName(pid)}{!inGroup.includes(pid) && <span class="muted small"> · de fuera</span>}
+                      <span class={`small ${ch ? 'muted' : 'gold'}`}> · {ch ? characterLabel(ch) : 'sin ficha'}</span>
+                    </span>
+                  </label>
+                );
+              })}
             </div>
             <select class="input input-sm" style={{ marginTop: 'var(--sp-3)', maxWidth: '320px' }} value="" disabled={!others.length}
               onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) { setExtra(x => [...x, v]); toggle(v, true); } }}>
               <option value="">{others.length ? 'Añadir un jugador de otro grupo…' : 'No hay más jugadores'}</option>
               {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <p class="muted small" style={{ marginTop: 'var(--sp-2)' }}>A quien tenga una sola ficha activa de este juego se le pone como su personaje; lo demás, después, en «Jugadores y fichas».</p>
+            {withoutSheet.length > 0 ? (
+              <p class="notice small" style={{ margin: 'var(--sp-3) 0 0' }} role="status">
+                {withoutSheet.length === 1 ? `${playerName(withoutSheet[0]!)} no tiene` : `${withoutSheet.map(playerName).join(', ')} no tienen`} ficha activa de este juego.
+                Se puede crear o asignar después, en «Jugadores y fichas».
+              </p>
+            ) : (
+              <p class="muted small" style={{ marginTop: 'var(--sp-2)' }}>A cada jugador se le asigna su ficha activa de este juego.</p>
+            )}
           </fieldset>
 
           <div class="row end">

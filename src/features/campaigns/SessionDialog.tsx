@@ -1,9 +1,9 @@
-/* Ventana de una sesión: fecha, estado, horario previsto y real, pausas, asistencia y notas.
+/* Ventana de una sesión: fecha, estado, horario de juego, pausas, asistencia y notas.
  * Se guarda al pulsar «Guardar» (es un registro: mejor revisarlo entero antes). */
 import { useState } from 'preact/hooks';
 import type { Campaign, Session, SessionStatus, WithId } from '@/domain/types';
-import { SESSION_STATUS, attendanceList, newSession, numberSessions, plannedMin, realMin, suggestCharacter } from '@/domain/campaigns';
-import { fmtDuration, fmtNum, fmtSigned, parseNumber } from '@/domain/time';
+import { SESSION_STATUS, attendanceList, newSession, numberSessions, realMin, suggestCharacter } from '@/domain/campaigns';
+import { fmtDuration, parseNumber } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
 import { byName } from '@/domain/text';
 import { characterById, characters, db, playerName, players, sessionsOf } from '@/app/state';
@@ -28,7 +28,7 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
   const set = (patch: Partial<Data<Session>>) => setD(x => ({ ...x, ...patch }));
   const num = session ? numberSessions(sessionsOf(c.id)).get(session.id) : undefined;
 
-  const p = plannedMin(d, c), r = realMin(d);
+  const r = realMin(d);
   const att = attendanceList(d);
   const played = d.status === 'played';
 
@@ -88,33 +88,22 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
           </div>
 
           <fieldset class="subform">
-            <legend class="field-label">Horario previsto {p != null && <span class="calc">· {fmtDuration(p)}</span>}</legend>
-            <div class="form form-tight">
-              <label class="field-main"><span class="field-label">Inicio</span>
-                <input type="time" class="input" value={d.plannedStart} onChange={e => set({ plannedStart: (e.currentTarget as HTMLInputElement).value })} /></label>
-              <label class="field-main"><span class="field-label">Fin</span>
-                <input type="time" class="input" value={d.plannedEnd} onChange={e => set({ plannedEnd: (e.currentTarget as HTMLInputElement).value })} /></label>
-            </div>
-            <p class="muted small">Si se deja vacío, cuenta la duración prevista de la partida ({fmtNum(c.plannedSessionHours ?? 0)} h).</p>
-          </fieldset>
-
-          <fieldset class={`subform ${played ? '' : 'off'}`}>
             <legend class="field-label">
-              Horario real {r != null && <span class="calc">· {fmtDuration(r)}{p != null ? ` (${fmtSigned(r - p)} respecto a lo previsto)` : ''}</span>}
+              Horario de juego {r != null && <span class="calc">· {fmtDuration(r)} jugadas</span>}
             </legend>
             <div class="form form-tight">
               <label class="field-main"><span class="field-label">Inicio</span>
-                <input type="time" class="input" value={d.actualStart} aria-label="Inicio real" onChange={e => set({ actualStart: (e.currentTarget as HTMLInputElement).value })} /></label>
+                <input type="time" class="input" value={d.actualStart} aria-label="Hora de inicio" onChange={e => set({ actualStart: (e.currentTarget as HTMLInputElement).value })} /></label>
               <label class="field-main"><span class="field-label">Fin</span>
-                <input type="time" class="input" value={d.actualEnd} aria-label="Fin real" onChange={e => set({ actualEnd: (e.currentTarget as HTMLInputElement).value })} /></label>
+                <input type="time" class="input" value={d.actualEnd} aria-label="Hora de fin" onChange={e => set({ actualEnd: (e.currentTarget as HTMLInputElement).value })} /></label>
               <label class="field-main"><span class="field-label">Pausas (min)</span>
                 <input class="input" inputMode="numeric" value={brk} aria-label="Pausas en minutos"
                   onInput={e => setBrk((e.currentTarget as HTMLInputElement).value)} /></label>
               <label class="field-main" title="Solo si no apuntaste las horas de inicio y fin"><span class="field-label">o duración (h)</span>
-                <input class="input" inputMode="decimal" value={hrs} aria-label="Duración real en horas"
+                <input class="input" inputMode="decimal" value={hrs} aria-label="Duración en horas"
                   onInput={e => setHrs((e.currentTarget as HTMLInputElement).value)} /></label>
             </div>
-            {!played && <p class="muted small">Solo cuenta en las sesiones jugadas.</p>}
+            <p class="muted small">{played ? 'Las horas jugadas se suman al avance de la partida (frente a las horas previstas de la aventura).' : 'Solo cuenta en las sesiones jugadas; en las planificadas, el inicio es la hora prevista.'}</p>
           </fieldset>
 
           <fieldset class="subform">

@@ -2,6 +2,7 @@
 import { useState } from 'preact/hooks';
 import type { Adventure, Game, ListOption, WithId } from '@/domain/types';
 import { newAdventure } from '@/domain/campaigns';
+import { fmtNum, parseNumber } from '@/domain/time';
 import { adventures, db, lists } from '@/app/state';
 import { href } from '@/app/router';
 import type { Data } from '@/data';
@@ -34,6 +35,7 @@ export function AdventuresTab({ game }: { game: WithId<Game> }) {
                 <div class="row wrap">
                   {a.duration && <Chip>{optionLabel(l.adventureDurations, a.duration)}</Chip>}
                   {a.origin && <Chip tone="muted">{optionLabel(l.adventureOrigins, a.origin)}</Chip>}
+                  {a.plannedHours != null && <Chip tone="muted">{fmtNum(a.plannedHours)} h previstas</Chip>}
                 </div>
                 <h3>{a.name}</h3>
                 <div class="muted small">{used.length ? `${used.length} ${used.length === 1 ? 'partida' : 'partidas'}` : 'Sin partidas'}{a.source ? ` · ${a.source}` : ''}</div>
@@ -58,12 +60,14 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
     return rest;
   });
   const set = (patch: Partial<Data<Adventure>>) => setD(x => ({ ...x, ...patch }));
+  // horas como texto mientras se escriben (para poder poner "12,5")
+  const [hours, setHours] = useState(d.plannedHours?.toString().replace('.', ',') ?? '');
   const used = adventure ? campaignsOfAdventure(adventure.id) : [];
 
   const save = async (e: Event) => {
     e.preventDefault();
     if (!d.name.trim()) return;
-    const data = { ...d, name: d.name.trim() };
+    const data = { ...d, name: d.name.trim(), plannedHours: parseNumber(hours) };
     if (adventure) {
       if (await done(() => db().repos.adventures.set(adventure.id, data), 'Aventura guardada')) onClose();
     } else {
@@ -104,6 +108,10 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
                 <option value="">—</option>
                 {l.adventureOrigins.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
+            </label>
+            <label class="field-main" title="Horas de juego en que debería terminarse: con ellas se mide el avance de sus partidas">
+              <span class="field-label">Horas previstas</span>
+              <input class="input" inputMode="decimal" value={hours} placeholder="p. ej. 40" onInput={e => setHours((e.currentTarget as HTMLInputElement).value)} />
             </label>
             <label class="field-main field-wide">
               <span class="field-label">Fuente</span>

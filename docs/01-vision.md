@@ -23,7 +23,7 @@ Solo en español.
 | **Jugador** | Una persona del entorno de juego. Puede jugar en unas partidas y dirigir otras. | |
 | **Grupo** | Un grupo de jugadores (normalmente de amigos). Un jugador puede estar en varios grupos. | "Los del jueves" |
 | **Partida** | Una aventura jugada por un grupo: juego + aventura + grupo + master + jugadores (del grupo o de fuera) con su personaje + layout. | |
-| **Sesión** | Un día de juego de una partida: fecha, horario previsto y real, asistencia, notas. | |
+| **Sesión** | Un día de juego de una partida: fecha, horario de juego, asistencia, notas. | |
 | **Ficha** | Un personaje de un juego, con los valores de sus campos, su retrato y su estado (activa, muerta, retirada). Puede tener jugador o estar sin asignar. Puede participar en varias partidas. | |
 | **Usuario** | Una cuenta de Google con acceso a la web y un **rol**: admin, master o jugador. | |
 
@@ -42,7 +42,7 @@ Solo en español.
 - Al crear una partida se elige el grupo y se marcan jugadores del grupo; se pueden añadir jugadores de otros grupos.
 
 **Partidas y sesiones**
-- Todo lo que ya existe: estado, fechas, periodicidad, duración prevista, objetivo de horas, avance y ritmo, sesiones con horario real, pausas y asistencia.
+- Todo lo que ya existe: estado, fechas, periodicidad, avance y ritmo (frente a las horas previstas de la aventura), sesiones con horario de juego, pausas y asistencia.
 - Nuevo: juego, aventura, grupo y master.
 
 **Fichas y layouts**

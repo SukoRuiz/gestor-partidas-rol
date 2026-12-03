@@ -183,6 +183,8 @@ export interface CharacterNotes extends Meta {
 export interface Player extends Meta {
   name: string;
   active: boolean;
+  /** Puede dirigir partidas (se propone como master y como usuario master). */
+  isMaster?: boolean;
 }
 
 /** playerNotes/{id}: solo admin y master. */
@@ -211,6 +213,8 @@ export interface Adventure extends Meta {
   origin: string;
   /** Libro, editorial, autor o enlace. */
   source: string;
+  /** Horas de juego previstas para terminarla (con ellas se mide el avance de sus partidas). */
+  plannedHours?: number;
   description: string;
   notes: string;
 }
@@ -243,10 +247,6 @@ export interface Campaign extends Meta {
   endDate: string;
   /** Días entre sesiones previstos (0 = irregular). */
   frequencyDays: number;
-  /** Duración prevista de cada sesión, en horas. */
-  plannedSessionHours?: number;
-  /** Horas de juego totales previstas para toda la partida. */
-  targetHours?: number;
   /** Hora habitual de inicio ("HH:MM") o vacío. */
   defaultStartTime: string;
 }
@@ -266,13 +266,11 @@ export interface Session extends Meta {
   date: string;
   status: SessionStatus;
   title: string;
-  /** Horas "HH:MM" o vacío. */
-  plannedStart: string;
-  plannedEnd: string;
+  /** Horario de juego: horas "HH:MM" o vacío (el inicio se propone con la hora habitual de la partida). */
   actualStart: string;
   actualEnd: string;
   breakMinutes?: number;
-  /** Duración real escrita a mano (solo si no hay horario real). */
+  /** Duración escrita a mano (solo si no se apuntó el horario de juego). */
   realHours?: number;
   /** Quién estaba convocado ({ jugador: { vino, con qué personaje } }). */
   attendance: Record<string, Attendance>;

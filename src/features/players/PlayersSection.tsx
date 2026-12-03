@@ -1,6 +1,6 @@
 /* Jugadores: lista con buscador y ficha del jugador (grupos y datos privados). */
 import { useEffect, useState } from 'preact/hooks';
-import { db, groups, isAdmin, loaded, playerById, players, users } from '@/app/state';
+import { characters, db, groups, isAdmin, isStaff, loaded, playerById, players, users } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { Player, PlayerNotes, WithId } from '@/domain/types';
 import { matches } from '@/domain/text';
@@ -11,7 +11,9 @@ import { Field, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, errorText, run } from '@/ui/feedback';
 import { ROLE_LABEL } from '@/domain/roles';
 import { PlayerCampaigns } from '@/features/campaigns/PlayerCampaigns';
-import { campaignsOfPlayer, sessionsWithPlayer } from '@/features/campaigns/ops';
+import { campaignsOfPlayer, campaignsWithCharacter, sessionsWithPlayer } from '@/features/campaigns/ops';
+import { CharacterRow } from '@/features/characters/CharactersSection';
+import { STATUS } from '@/domain/characters';
 
 /** Crea un jugador y devuelve su id. */
 export async function createPlayer(name: string): Promise<string | undefined> {
@@ -47,7 +49,7 @@ function PlayerList({ selected }: { selected?: string }) {
   const row = (p: WithId<Player>) => (
     <a key={p.id} class={`item ${p.id === selected ? 'on' : ''} ${p.active ? '' : 'off'}`} href={href('jugadores', p.id)}>
       <Avatar name={p.name} />
-      <span class="item-text"><b>{p.name}</b><span>{groupNames(p.id) || 'Sin grupo'}</span></span>
+      <span class="item-text"><b>{p.name}</b><span>{[p.isMaster && 'Master', groupNames(p.id) || 'Sin grupo'].filter(Boolean).join(' · ')}</span></span>
     </a>
   );
   return (
@@ -114,6 +116,7 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
             <a class="icon-btn" href={href('jugadores')} title="Volver a la lista" aria-label="Volver a la lista"><Icon name="back" size={18} /></a>
             <Avatar name={p.name} size={48} />
             <h2 style={{ margin: '0', fontSize: 'var(--fs-xl)' }} class="grow">{p.name}</h2>
+            {p.isMaster && <Chip>Master</Chip>}
             {!p.active && <Chip tone="muted">Inactivo</Chip>}
           </div>
           <IconButton icon="trash" label="Borrar jugador" danger onClick={remove} />
@@ -121,6 +124,7 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
         <div class="form">
           <Field label="Nombre"><TextInput value={p.name} required autoFocus={p.name === 'Nuevo jugador'} onCommit={v => save({ name: v })} /></Field>
           <Field label="Estado" hint="Los inactivos no se proponen al crear partidas"><Toggle label="Activo" checked={p.active} onChange={v => save({ active: v })} /></Field>
+          <Field label="Master" hint="Los masters se proponen para dirigir partidas y para los usuarios con rol master"><Toggle label="Es master" checked={!!p.isMaster} onChange={v => save({ isMaster: v })} /></Field>
         </div>
       </section>
 
@@ -135,6 +139,8 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
         )}
       </section>
 
+      <PlayerSheets playerId={id} />
+
       <PlayerCampaigns playerId={id} />
 
       <PrivateNotes id={id} />
@@ -148,6 +154,29 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
         </section>
       )}
     </div>
+  );
+}
+
+/** Fichas del jugador, de todos los juegos (las activas primero). */
+function PlayerSheets({ playerId }: { playerId: string }) {
+  if (!loaded.value.characters) return null;
+  const order = (s: string) => STATUS.findIndex(x => x.id === s);
+  const mine = characters.value.filter(c => c.playerId === playerId)
+    .sort((a, b) => order(a.status) - order(b.status) || a.name.localeCompare(b.name, 'es'));
+  return (
+    <section class="panel">
+      <h2><Icon name="sheets" />Fichas <span class="muted small">({mine.length})</span></h2>
+      {mine.length === 0 ? (
+        <p class="muted">No tiene fichas.{isStaff.value && <> Se crean en <a href={href('fichas')}>Fichas</a> o desde una partida.</>}</p>
+      ) : (
+        <div class="clist">
+          {mine.map(c => {
+            const inCampaigns = campaignsWithCharacter(c.id);
+            return <CharacterRow key={c.id} c={c} showGame sub={inCampaigns.length ? inCampaigns.map(x => x.name).join(', ') : 'Sin partida'} />;
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 

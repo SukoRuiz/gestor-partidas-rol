@@ -16,7 +16,7 @@ export function HomePage() {
   const upcoming = sessions.value.filter(s => s.status === 'planned' && s.date >= now).sort(bySessionDate).slice(0, 6);
   const active = campaignsSorted().filter(c => c.status === 'active');
   const year = now.slice(0, 4);
-  const yearSum = summarize(sessions.value.filter(s => s.date.startsWith(year)), new Map(campaigns.value.map(c => [c.id, c])));
+  const yearSum = summarize(sessions.value.filter(s => s.date.startsWith(year)));
   const nextOne = upcoming[0];
   const nextCampaign = nextOne ? campaignById(nextOne.campaignId) : null;
   return (
@@ -27,7 +27,7 @@ export function HomePage() {
           <h1>Hola, {name}</h1>
           <div class="muted">
             {nextOne && nextCampaign
-              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.plannedStart ? ` a las ${nextOne.plannedStart}` : ''}.</>
+              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.actualStart || nextCampaign.defaultStartTime ? ` a las ${nextOne.actualStart || nextCampaign.defaultStartTime}` : ''}.</>
               : active.length ? `${active.length} ${active.length === 1 ? 'partida activa' : 'partidas activas'}, sin sesiones planificadas.` : 'Sin partidas activas.'}
           </div>
         </div>
@@ -56,7 +56,7 @@ export function HomePage() {
                   <span class="date-box" style={{ background: g?.color }}><small>{fmtDate(s.date, { weekday: 'short' })}</small>{fmtDate(s.date, { day: 'numeric', month: 'short' })}</span>
                   <span class="item-text">
                     <b>{c?.name ?? 'Partida'}</b>
-                    <span>{[fmtRelativeDay(s.date, now), s.plannedStart, c && groupById(c.groupId)?.name, c && `master ${playerName(c.masterId)}`].filter(Boolean).join(' · ')}</span>
+                    <span>{[fmtRelativeDay(s.date, now), s.actualStart || c?.defaultStartTime, c && groupById(c.groupId)?.name, c && `master ${playerName(c.masterId)}`].filter(Boolean).join(' · ')}</span>
                   </span>
                 </a>
               );

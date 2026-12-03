@@ -5,7 +5,7 @@
 - **Login con Google** (como ahora). En la consola de Firebase solo se activa el proveedor de Google y se
   autorizan los dominios de la web. **No se escriben correos en ningún sitio de Firebase.**
 - Quién tiene acceso y con qué rol se decide en la colección `users`, **desde la propia web** (pantalla
-  *Usuarios*, solo admin): se añade el correo, se elige el rol y, si es jugador, a qué jugador corresponde.
+  *Usuarios*, solo admin): se añade el correo, se elige el rol y, si es jugador, a qué jugador corresponde (obligatorio). Con el rol master, el jugador vinculado (opcional) se elige entre los marcados «Es master» en Jugadores.
 - Alguien que entra con Google y no está dado de alta ve "Tu cuenta no tiene acceso. Pide al master que te dé de alta"
   y no puede leer nada.
 - El primer admin se crea en la puesta en marcha (script de migración). A partir de ahí, todo desde la web.
