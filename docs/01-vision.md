@@ -15,11 +15,11 @@ Solo en español.
 
 | Término | Qué es | Ejemplo |
 |---|---|---|
-| **Juego** | Un juego de rol. Cada edición distinta sería otro juego. Define los **campos** de sus fichas y su **estilo de texto** por defecto. | Old Gods of Appalachia, La Llamada de Cthulhu |
+| **Juego** | Un juego de rol. Cada edición distinta sería otro juego. Define los **campos** de sus fichas y su **estilo de texto** por defecto. | La Llamada de Cthulhu, Vampiro |
 | **Campo** | Un dato de la ficha de un juego, con su tipo. Se definen desde la web, sin código. | Nombre, Vigor (reserva), Tabla de habilidades |
 | **Layout** | Un diseño de hoja de un juego: imágenes de sus páginas y dónde va cada campo (zonas). Solo vale para su juego. | "Oficial en inglés", "Periódico A3" |
 | **Zona** | Rectángulo de un layout donde se dibuja un campo. Puede ser **no imprimible**. | |
-| **Aventura** | Una aventura de un juego, con **duración** (one-shot, corta, campaña, sandbox…) y **origen** (publicada, homebrew…). La segunda parte de una aventura es otra aventura. | "Las Cinco Muertes" |
+| **Aventura** | Una aventura de un juego, con **duración** (one-shot, corta, campaña, sandbox…) y **origen** (publicada, homebrew…). La segunda parte de una aventura es otra aventura. | "La Cripta Hundida" |
 | **Jugador** | Una persona del entorno de juego. Puede jugar en unas partidas y dirigir otras. | |
 | **Grupo** | Un grupo de jugadores (normalmente de amigos). Un jugador puede estar en varios grupos. | "Los del jueves" |
 | **Partida** | Una aventura jugada por un grupo: juego + aventura + grupo + master + jugadores (del grupo o de fuera) con su personaje + layout. | |

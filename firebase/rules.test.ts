@@ -6,7 +6,7 @@ import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 
 const PROJECT = 'demo-gestor';
@@ -47,6 +47,8 @@ beforeEach(async () => {
     await put('playerNotes/p1', { contact: 'privado', notes: 'privado' });
     await put('characters/c1', { gameId: 'g1', playerId: 'p1', name: 'Heroína', values: { name: 'Heroína', notes: '', 'might.pool': '10' } });
     await put('characters/c2', { gameId: 'g1', playerId: 'p2', name: 'Otro', values: { name: 'Otro' } });
+    await put('layouts/l1', { gameId: 'g1', name: 'Layout', paper: 'A4', pages: [] });
+    await put('layoutImages/l1__p1', { image: 'data:…' });
     await put('portraits/c1', { image: 'data:…' });
     await put('portraits/c2', { image: 'data:…' });
     await put('characterNotes/c1', { notes: 'secreto' });
@@ -114,6 +116,9 @@ describe('master', () => {
     await assertSucceeds(getDoc(doc(db, 'playerNotes/p1')));
     await assertSucceeds(setDoc(doc(db, 'campaigns/k3'), { name: 'Nueva', memberIds: [] }));
     await assertSucceeds(getDocs(collection(db, 'characters')));
+    await assertSucceeds(setDoc(doc(db, 'layouts/l2'), { gameId: 'g1', name: 'Otro', paper: 'A3', pages: [] }));
+    await assertSucceeds(setDoc(doc(db, 'layoutImages/l2__p1'), { image: 'data:…' }));
+    await assertSucceeds(setDoc(doc(db, 'characterNotes/c2'), { notes: 'x' }));
   });
 });
 
@@ -133,6 +138,27 @@ describe('jugador', () => {
     await assertSucceeds(updateDoc(doc(db, 'characters/c1'), { values: { name: 'Heroína', notes: 'nuevas notas', 'might.pool': '10' }, updatedBy: PLAYER }));
     await assertFails(updateDoc(doc(db, 'characters/c1'), { values: { name: 'Heroína', notes: '', 'might.pool': '99' } }));
     await assertFails(updateDoc(doc(db, 'characters/c1'), { values: { name: 'Otro nombre', notes: '', 'might.pool': '10' } }));
+  });
+  it('cambia un valor editable con una ruta, sin pisar los demás', async () => {
+    const db = as(PLAYER);
+    await assertSucceeds(updateDoc(doc(db, 'characters/c1'), { 'values.equipment': 'cuerda' }));
+    await assertSucceeds(updateDoc(doc(db, 'characters/c1'), { 'values.equipment': deleteField() }));
+    await assertFails(updateDoc(doc(db, 'characters/c1'), { 'values.might.pool': '99' }));
+  });
+  it('cambia la copia del nombre solo si el campo nombre es editable', async () => {
+    const db = as(PLAYER);
+    await assertFails(updateDoc(doc(db, 'characters/c1'), { name: 'Otra' }));
+    await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'games/g1'), { nameFieldKey: 'notes' }));
+    await assertSucceeds(updateDoc(doc(db, 'characters/c1'), { name: 'Otra', 'values.notes': 'Otra' }));
+    await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'games/g1'), { nameFieldKey: 'name' }));
+    await assertFails(updateDoc(doc(db, 'characters/c1'), { name: 'Otra más' }));
+  });
+  it('lee los layouts y sus imágenes, pero no los escribe', async () => {
+    const db = as(PLAYER);
+    await assertSucceeds(getDoc(doc(db, 'layouts/l1')));
+    await assertSucceeds(getDoc(doc(db, 'layoutImages/l1__p1')));
+    await assertFails(setDoc(doc(db, 'layouts/l1'), { gameId: 'g1', name: 'x', pages: [] }));
+    await assertFails(setDoc(doc(db, 'layoutImages/l1__p1'), { image: 'x' }));
   });
   it('no cambia el jugador, el juego ni el estado de su ficha', async () => {
     const db = as(PLAYER);

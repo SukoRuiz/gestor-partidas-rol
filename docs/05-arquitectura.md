@@ -37,12 +37,12 @@ interfaces de `src/data/types.ts` (resumen):
 interface Repo<T> {
   list(filter?); get(id); create(data, id?); set(id, data);
   update(id, patch);          // un campo con valor undefined se quita
+  updatePaths(id, { 'values.fuerza': '12' });   // cambia solo esas rutas (fichas: guardado por campo)
   remove(id); newId();
   watch(cb, onError, filter?); watchOne(id, cb, onError);   // cambios en tiempo real
 }
 interface AuthService { onChange(cb); signIn(); signOut(); }
-interface Backend { name; auth; repos: { users, games, players, playerNotes, groups, config, … }; batch(ops) }
-// (fase 4) ImageStore { put(key, blob); get(key); remove(key) }
+interface Backend { name; auth; repos: { users, games, layouts, layoutImages, characters, portraits, characterNotes, players, … }; batch(ops) }
 ```
 
 `src/data/index.ts` carga el adaptador según `src/config.ts` (variables `VITE_*`). Adaptadores:
@@ -52,8 +52,9 @@ interface Backend { name; auth; repos: { users, games, players, playerNotes, gro
   se elige con `VITE_DEMO_ROLE`. No entra en la web publicada. Demuestra que las pantallas no dependen de Firebase.
 - `adapters/pocketbase/`: futuro (NAS). Pasar al NAS = escribirlo y cambiar la configuración; las pantallas no se tocan.
 
-Las imágenes se tratan siempre como **archivo con clave** (`ImageStore`): hoy son JPEG comprimidos en
-documentos de Firestore; en el NAS serán archivos en disco.
+Las imágenes (plantillas de página y retratos) se guardan **cada una en su documento con clave propia**
+(`layoutImages`, `portraits`): hoy son JPEG comprimidos (`src/lib/images.ts`) dentro de Firestore; en el NAS
+podrán ser archivos en disco sin cambiar las pantallas.
 
 ## Estructura de carpetas
 
@@ -72,11 +73,12 @@ GestorPartidasRol/
 │   ├── domain/               tipos y lógica pura (sin Preact ni Firebase)
 │   ├── data/                 interfaces + adapters/firebase (+ pocketbase en el futuro)
 │   ├── features/             una carpeta por pantalla/área:
-│   │   ├── games/  adventures/  groups/  players/  campaigns/  sessions/
-│   │   ├── characters/  layouts/ (editor)  stats/  users/  backup/
-│   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, exportación)
+│   │   ├── games/  layouts/ (editor)  styles/ (estilo de texto)  characters/
+│   │   ├── groups/  players/  users/  settings/  home/
+│   │   └── (próximas) adventures/  campaigns/  sessions/  stats/
+│   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, PDF e imagen)
 │   ├── ui/                   componentes comunes y estilos (variables de diseño en `theme.css`)
-│   └── lib/                  utilidades (Markdown, fechas, compresión de imágenes)
+│   └── lib/                  utilidades del navegador (compresión de imágenes)
 ├── firebase/                 reglas e índices de Firestore (se despliegan con la CLI de Firebase)
 ├── scripts/migration/        conversión de los datos de la web anterior
 └── .github/workflows/        publicación en GitHub Pages

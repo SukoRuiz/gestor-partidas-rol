@@ -6,7 +6,7 @@
  */
 import type { Role, WithId } from '@/domain/types';
 import { DEFAULT_LISTS } from '@/domain/lists';
-import type { AuthService, AuthUser, Backend, BatchOp, Collections, CollectionName, Filter, Repo } from '../../types';
+import { COLLECTIONS, type AuthService, type AuthUser, type Backend, type BatchOp, type Collections, type CollectionName, type Filter, type Repo } from '../../types';
 import { demoData } from './demo';
 
 type Doc = Record<string, unknown>;
@@ -57,9 +57,20 @@ export function createMemoryBackend(): Backend {
     else {
       const cur = t.get(o.id);
       if (!cur) throw new Error(`No existe ${o.col}/${o.id}`);
-      const next: Doc = { ...cur, ...clone(o.data as Doc), ...meta };
-      // en un cambio, `undefined` significa "quitar el campo" (como en Firebase)
-      for (const [k, v] of Object.entries(o.data)) if (v === undefined) delete next[k];
+      const next: Doc = clone(cur);
+      // rutas "a.b" cambian solo esa clave del mapa; `undefined` significa "quitar el campo" (como en Firebase)
+      for (const [path, v] of Object.entries(o.data)) {
+        const keys = path.split('.');
+        let target = next;
+        for (const k of keys.slice(0, -1)) {
+          if (typeof target[k] !== 'object' || target[k] === null || Array.isArray(target[k])) target[k] = {};
+          target = target[k] as Doc;
+        }
+        const last = keys[keys.length - 1]!;
+        if (v === undefined) delete target[last];
+        else target[last] = clone(v);
+      }
+      Object.assign(next, meta);
       t.set(o.id, next);
     }
   }
@@ -80,6 +91,7 @@ export function createMemoryBackend(): Backend {
       },
       async set(id, d) { write({ op: 'set', col: name, id, data: d }); notify(); },
       async update(id, patch) { write({ op: 'update', col: name, id, data: patch }); notify(); },
+      async updatePaths(id, paths) { write({ op: 'update', col: name, id, data: paths }); notify(); },
       async remove(id) { write({ op: 'delete', col: name, id }); notify(); },
       watch(cb, _onError, f) {
         const l = () => cb(all(f));
@@ -100,14 +112,7 @@ export function createMemoryBackend(): Backend {
   return {
     name: 'Memoria (demo)',
     auth,
-    repos: {
-      users: repo('users'),
-      games: repo('games'),
-      players: repo('players'),
-      playerNotes: repo('playerNotes'),
-      groups: repo('groups'),
-      config: repo('config'),
-    },
+    repos: Object.fromEntries(COLLECTIONS.map(c => [c, repo(c)])) as Backend['repos'],
     async batch(ops) { ops.forEach(write); notify(); },
   };
 }

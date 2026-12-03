@@ -4,7 +4,9 @@
  * NAS; en desarrollo, uno en memoria) las implementa en src/data/adapters/<backend>/.
  * Ver docs/05-arquitectura.md.
  */
-import type { AppUser, Game, Group, ListsConfig, Meta, Player, PlayerNotes, WithId } from '@/domain/types';
+import type {
+  AppUser, Character, CharacterNotes, Game, Group, Layout, LayoutImage, ListsConfig, Meta, Player, PlayerNotes, Portrait, WithId,
+} from '@/domain/types';
 
 export type Unsubscribe = () => void;
 
@@ -27,6 +29,11 @@ export interface Repo<T> {
   set(id: string, data: Data<T>): Promise<void>;
   /** Cambia solo los campos de primer nivel indicados; un campo con valor `undefined` se quita. */
   update(id: string, patch: Partial<Data<T>>): Promise<void>;
+  /**
+   * Como update, pero con rutas: "values.fuerza" cambia solo esa clave dentro del mapa `values`
+   * (sin pisar lo que otro haya cambiado a la vez en otras claves). `undefined` la quita.
+   */
+  updatePaths(id: string, paths: Record<string, unknown>): Promise<void>;
   remove(id: string): Promise<void>;
   /** Escucha cambios de la colección (o de lo que cumple el filtro). */
   watch(cb: (items: WithId<T>[]) => void, onError: (e: Error) => void, filter?: Filter): Unsubscribe;
@@ -44,10 +51,18 @@ export interface Collections {
   playerNotes: PlayerNotes;
   groups: Group;
   config: ListsConfig;
+  layouts: Layout;
+  layoutImages: LayoutImage;
+  characters: Character;
+  portraits: Portrait;
+  characterNotes: CharacterNotes;
 }
+export const COLLECTIONS: CollectionName[] = [
+  'users', 'games', 'players', 'playerNotes', 'groups', 'config', 'layouts', 'layoutImages', 'characters', 'portraits', 'characterNotes',
+];
 export type CollectionName = keyof Collections;
 
-/** Escritura dentro de un lote (todas o ninguna). */
+/** Escritura dentro de un lote (todas o ninguna). En 'update' se admiten rutas ("values.fuerza"). */
 export type BatchOp =
   | { op: 'set'; col: CollectionName; id: string; data: object }
   | { op: 'update'; col: CollectionName; id: string; data: object }

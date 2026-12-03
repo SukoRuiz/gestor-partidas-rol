@@ -23,11 +23,12 @@ Todos los documentos llevan `createdAt`, `updatedAt` y `updatedBy` (correo). Las
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `name` | texto | "Old Gods of Appalachia" |
-| `shortName` | texto | Para listas y etiquetas: "OGOA" |
+| `name` | texto | "La Llamada de Cthulhu" |
+| `shortName` | texto | Para listas y etiquetas: "Cthulhu" |
 | `description` | texto | |
 | `color` | texto | Color de la etiqueta del juego en la interfaz |
 | `defaultLayoutId` | id | Layout por defecto (fichas que no están en ninguna partida) |
+| `nameFieldKey` | clave | Campo que es el nombre del personaje (se copia en `characters.name`). Si no se elige, el primer campo de texto llamado "Nombre" |
 | `textStyle` | `TextStyle` | Estilo de Markdown por defecto (ver abajo) |
 | `fields` | `FieldDef[]` | Catálogo de campos de la ficha, por grupos |
 | `playerEditableKeys` | lista | Copia de las `key` de los campos con `playerEditable` (la usan las reglas de seguridad; la mantiene la app) |
@@ -37,16 +38,16 @@ Todos los documentos llevan `createdAt`, `updatedAt` y `updatedBy` (correo). Las
 
 | Propiedad | Notas |
 |---|---|
-| `key` | Identificador único en el juego (`might.pool`, `skills`). No cambia nunca: es donde se guarda el valor. |
+| `key` | Identificador único en el juego (`vigor-reserva`, `habilidades`). No cambia nunca: es donde se guarda el valor. **Sin puntos**: el punto separa rutas al guardar (`values.vigor-reserva`). |
 | `label` | "Vigor: reserva actual" |
 | `group` | Grupo en el editor: "Identidad", "Reservas"… |
 | `kind` | `text` (una línea) · `longText` (Markdown) · `number` · `check` (✕) · `dot` (●) · `steps` (inicial + incrementos) · `portrait` · `table` |
-| `zoneKinds` | Cómo se puede dibujar en un layout (un `text` se puede dibujar como `longText`, etc.) |
+| (tipos de zona) | Cómo se puede dibujar en un layout, según el tipo (`zoneKindsFor`): un `text` también como `longText`, un `check` como `dot`, unos `steps` como `text` (muestra el total)… |
 | `defaults` | Tamaño de letra y alineación al crear una zona |
 | `table` | Solo tablas: `rows` y `columns: [{ key, label, kind, width }]` |
 | `playerEditable` | sí/no: el jugador puede modificarlo |
 
-El editor de campos permitirá **crear campos en bloque** (pegar una lista, una por línea), pensando en
+El editor de campos permite **crear campos en bloque** (pegar una lista, una por línea), pensando en
 fichas con decenas de habilidades fijas.
 
 **`TextStyle`** (estilo de Markdown): `base` (fuente, tamaño, color, interlineado) y un estilo por
@@ -58,15 +59,18 @@ cambiar (fuente, tamaño relativo, color, peso, estilo, mayúsculas, márgenes).
 | Campo | Notas |
 |---|---|
 | `gameId` | **Solo vale para este juego** |
-| `name` | "Periódico A3" |
+| `name` | "Ficha oficial A3" |
 | `paper` | `A4` · `A3` · `Letter` |
 | `textStyle` | `Partial<TextStyle>`: solo lo que cambia respecto al juego |
-| `pages` | `[{ id, name, width, height, orientation, hasImage, zones: Zone[] }]` |
+| `pages` | `[{ id, name, width, height, hasImage, zones: Zone[] }]`. `width`/`height` en px: los de la imagen de la plantilla o, si la página no tiene imagen (`hasImage: false`), 1000 px con la proporción del papel. La orientación sale de ahí |
 
 **`Zone`**: `{ id, field, kind, x, y, w, h, fontSize?, align?, printable }`; las tablas, además, `rows` y
 `columns: [{ key, width }]`. `printable: false` = se ve en pantalla, sale en blanco al imprimir o exportar.
 
-La imagen de cada página va en `layoutImages` (JPEG comprimido), aparte por tamaño.
+La imagen de cada página va en `layoutImages` (`{ image }`, JPEG comprimido de menos de ~900 KB), aparte por tamaño.
+Si se cambia la imagen por otra de distinto tamaño, las zonas se reescalan.
+
+Al imprimir o exportar, cada página ocupa su papel (`paper`, en su orientación) entera, centrada.
 
 ## Aventura · `adventures/{id}`
 
@@ -107,11 +111,12 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `playerId` | O vacío: ficha sin asignar |
 | `name` | Copia del campo nombre, para listas y búsquedas |
 | `status` | `active` · `dead` · `retired` |
-| `values` | **Mapa plano** `clave de campo → valor`: `{ "name": "Jasper", "might.pool": "12", "skills": [ … ] }` |
+| `values` | **Mapa plano** `clave de campo → valor`: `{ "nombre": "Jasper", "vigor-reserva": "12", "habilidades": [ { "name": "Trepar", "t": true } ] }`. Textos y números como texto; casillas `true`; tablas, lista de filas `{ columna: valor }` |
 
 - Mapa plano a propósito: las reglas de seguridad pueden comprobar *qué claves* cambia un jugador y
   compararlas con los campos `playerEditable` del juego.
-- `portraits/{id}`: `{ image }` (JPEG comprimido) aparte, para que las listas carguen rápido.
+- `portraits/{id}`: `{ image, fit, x, y }` (JPEG comprimido; `fit` `cover` = rellenar la zona con encuadre `x`/`y` en %, `contain` = verla entera) aparte, para que las listas carguen rápido. Lo puede cambiar el jugador dueño de la ficha.
+- Cada cambio de valor se guarda por su ruta (`values.clave`), así dos personas pueden tocar campos distintos a la vez sin pisarse.
 - `characterNotes/{id}`: `{ notes }` (Markdown). **Solo master.**
 
 ## Partida · `campaigns/{id}`

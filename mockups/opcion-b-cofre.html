@@ -95,7 +95,7 @@ const chip = j => `<span class="chip"><i style="background:${j.tono}"></i>${j.co
 
 const VISTAS = {
   inicio: () => ['Inicio', 'Hola, Àlex', `
-    <div class="hero"><img src="../public/icons/icon.svg" alt=""><div><h1>Hola, ${D.usuario.nombre}</h1><div class="sub">Esta semana: 2 sesiones · el jueves vuelven las Cinco Muertes.</div></div>
+    <div class="hero"><img src="../public/icons/icon.svg" alt=""><div><h1>Hola, ${D.usuario.nombre}</h1><div class="sub">Esta semana: 2 sesiones · el jueves vuelve la Cripta Hundida.</div></div>
       <div class="fila" style="margin-left:auto"><button class="btn">${ICON('mas')}Partida</button><button class="btn pri">${ICON('mas')}Sesión</button></div></div>
     <div class="grid" style="margin-top:20px">
       <div class="panel c4 kpi"><small>Horas este año</small><b>79,5 <em>h</em></b><span class="mut">+18,5 h en noviembre</span></div>
@@ -138,7 +138,7 @@ const VISTAS = {
     <div class="ficha-lay"><div>${U.hoja()}</div>
       <div class="lado">
         <div class="panel"><div class="fila">${chip(j)}<span class="chip" style="color:var(--ok)">● ${f.estado}</span></div><h1 style="font-size:28px;margin-top:10px">${f.nombre}</h1>
-          <dl><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partida</dt><dd>Las Cinco Muertes</dd><dt>Layout</dt><dd>${f.layout}</dd><dt>Editado</dt><dd>hace 2 días</dd></dl>
+          <dl><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partida</dt><dd>La Cripta Hundida</dd><dt>Layout</dt><dd>${f.layout}</dd><dt>Editado</dt><dd>hace 2 días</dd></dl>
           <div class="fila" style="margin-top:16px"><button class="btn pri">Editar</button><button class="btn">${ICON('imprimir')}PDF</button><button class="btn">Exportar</button></div></div>
         <div class="panel secreta"><h2>🔒 Solo master</h2><div class="mut">El predicador es su padre. Revelarlo en la sesión 11.</div></div>
         <div class="panel"><h2>${ICON('imprimir')}Zona no imprimible</h2><div class="mut">La fila «(a lápiz)» se ve aquí pero sale en blanco en papel.</div></div>

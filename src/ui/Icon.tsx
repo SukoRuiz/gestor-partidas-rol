@@ -22,6 +22,18 @@ const PATHS = {
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 4v16',
+  image: 'M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  print: 'M6 9V3h12v6M6 17H3v-7h18v7h-3M6 14h12v7H6z',
+  download: 'M12 3v12M7 10l5 5 5-5M4 20h16',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
+  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',
+  star: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.5 6.5 20.4l1-6.3L3 9.7l6.2-.9z',
+  left: 'M15 6l-6 6 6 6',
+  right: 'M9 6l6 6-6 6',
+  type: 'M5 6V4h14v2M12 4v16M9 20h6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

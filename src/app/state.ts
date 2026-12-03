@@ -3,7 +3,7 @@
  * Al entrar con Google se busca users/{correo}. Sin documento (o inactivo) → "sin acceso".
  * Con acceso, se escuchan las colecciones pequeñas que usa toda la app; lo demás se carga en cada pantalla. */
 import { batch, computed, signal } from '@preact/signals';
-import type { AppUser, Game, Group, ListsConfig, Player, WithId } from '@/domain/types';
+import type { AppUser, Character, Game, Group, Layout, ListsConfig, Player, WithId } from '@/domain/types';
 import { DEFAULT_LISTS } from '@/domain/lists';
 import { byName } from '@/domain/text';
 import { loadBackend, type AuthUser, type Backend, type Unsubscribe } from '@/data';
@@ -32,6 +32,9 @@ export const players = signal<WithId<Player>[]>([]);
 export const groups = signal<WithId<Group>[]>([]);
 export const users = signal<WithId<AppUser>[]>([]);
 export const lists = signal<ListsConfig>({ ...DEFAULT_LISTS });
+export const layouts = signal<WithId<Layout>[]>([]);
+/** Fichas: todas para admin y master; las suyas para un jugador. */
+export const characters = signal<WithId<Character>[]>([]);
 /** Colecciones que ya han llegado al menos una vez. */
 export const loaded = signal<Record<string, boolean>>({});
 
@@ -39,6 +42,9 @@ export const gameById = (id: string) => games.value.find(g => g.id === id) ?? nu
 export const playerById = (id: string) => players.value.find(p => p.id === id) ?? null;
 export const groupById = (id: string) => groups.value.find(g => g.id === id) ?? null;
 export const playerName = (id: string) => playerById(id)?.name ?? 'Jugador desconocido';
+export const layoutById = (id: string) => layouts.value.find(l => l.id === id) ?? null;
+export const layoutsOf = (gameId: string) => layouts.value.filter(l => l.gameId === gameId);
+export const characterById = (id: string) => characters.value.find(c => c.id === id) ?? null;
 
 const markLoaded = (k: string) => { if (!loaded.value[k]) loaded.value = { ...loaded.value, [k]: true }; };
 
@@ -51,7 +57,7 @@ function stopData() {
   dataSubs = [];
   syncedRole = null;
   batch(() => {
-    games.value = []; players.value = []; groups.value = []; users.value = [];
+    games.value = []; players.value = []; groups.value = []; users.value = []; layouts.value = []; characters.value = [];
     lists.value = { ...DEFAULT_LISTS }; loaded.value = {};
   });
 }
@@ -64,9 +70,11 @@ function onDataError(what: string) {
 }
 
 function startData(u: WithId<AppUser>) {
-  if (syncedRole === u.role) return;
+  // se vuelve a suscribir si cambia el rol o el jugador vinculado (un jugador solo recibe sus fichas)
+  const key = `${u.role}:${u.playerId ?? ''}`;
+  if (syncedRole === key) return;
   stopData();
-  syncedRole = u.role;
+  syncedRole = key;
   const r = db().repos;
   dataSubs.push(
     r.games.watch(l => { games.value = l.sort(byName); markLoaded('games'); }, onDataError('los juegos')),
@@ -78,6 +86,14 @@ function startData(u: WithId<AppUser>) {
       markLoaded('lists');
     }, onDataError('las listas')),
   );
+  dataSubs.push(r.layouts.watch(l => { layouts.value = l.sort(byName); markLoaded('layouts'); }, onDataError('los layouts')));
+  const onChars = (l: WithId<Character>[]) => { characters.value = l.sort(byName); markLoaded('characters'); };
+  if (u.role === 'player') {
+    if (u.playerId) dataSubs.push(r.characters.watch(onChars, onDataError('tus fichas'), { field: 'playerId', op: '==', value: u.playerId }));
+    else markLoaded('characters');
+  } else {
+    dataSubs.push(r.characters.watch(onChars, onDataError('las fichas')));
+  }
   if (u.role === 'admin') {
     dataSubs.push(r.users.watch(l => {
       users.value = l.sort((a, b) => a.id.localeCompare(b.id));

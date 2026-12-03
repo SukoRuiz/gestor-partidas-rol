@@ -2,12 +2,20 @@
 import { db, gameById, games, loaded } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { Game } from '@/domain/types';
-import type { Data } from '@/data';
+import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
 import { ColorPicker, Field, SWATCHES, TextInput, Toggle } from '@/ui/form';
-import { confirmDialog, done, run } from '@/ui/feedback';
+import { confirmDialog, done, run, toast } from '@/ui/feedback';
 import { FieldEditor } from './FieldEditor';
+import { LayoutsTab } from '@/features/layouts/LayoutsTab';
+import { LayoutEditor } from '@/features/layouts/LayoutEditor';
+import { CharacterList } from '@/features/characters/CharactersSection';
+import { StyleEditor } from '@/features/styles/StyleEditor';
+import { DEFAULT_TEXT_STYLE } from '@/domain/textStyle';
+import { nameField } from '@/domain/characters';
+import { characters, layoutsOf } from '@/app/state';
+import { imageKey } from '@/domain/layouts';
 
 export function GamesSection() {
   const id = route.value.id;
@@ -51,11 +59,12 @@ function GamesList() {
   );
 }
 
-const TABS = [
+const TABS: { id: string; label: string; soon?: string }[] = [
   { id: '', label: 'Campos de ficha' },
-  { id: 'layouts', label: 'Layouts', soon: 'fase 4' },
+  { id: 'layouts', label: 'Layouts' },
+  { id: 'estilo', label: 'Estilo de texto' },
+  { id: 'fichas', label: 'Fichas' },
   { id: 'aventuras', label: 'Aventuras', soon: 'fase 5' },
-  { id: 'fichas', label: 'Fichas', soon: 'fase 4' },
 ];
 
 function GamePage({ id }: { id: string }) {
@@ -66,14 +75,43 @@ function GamePage({ id }: { id: string }) {
   }
   const tab = route.value.rest[0] ?? '';
   const save = (patch: Partial<Data<Game>>) => run(() => db().repos.games.update(id, patch));
+  // el editor de un layout ocupa toda la pantalla
+  if (tab === 'layouts' && route.value.rest[1]) return <LayoutEditor game={g} id={route.value.rest[1]} />;
+  const nf = nameField(g);
+  const nameCandidates = g.fields.filter(f => f.kind === 'text');
+  const nChars = characters.value.filter(c => c.gameId === id).length;
+  /** Cambia el campo nombre y rehace la copia del nombre en las fichas del juego. */
+  const setNameField = async (key: string) => {
+    const next = { ...g, nameFieldKey: key || undefined };
+    const k = nameField(next)?.key;
+    const ops: BatchOp[] = [{ op: 'update', col: 'games', id, data: { nameFieldKey: key || undefined } }];
+    for (const c of characters.value.filter(x => x.gameId === id)) {
+      const v = k ? c.values[k] : undefined;
+      const name = typeof v === 'string' ? v.trim() : '';
+      if (name && name !== c.name) ops.push({ op: 'update', col: 'characters', id: c.id, data: { name } });
+    }
+    await run(() => db().batch(ops));
+  };
 
   const remove = async () => {
+    if (nChars > 0) {
+      toast(`No se puede borrar: el juego tiene ${nChars} ${nChars === 1 ? 'ficha' : 'fichas'}. Bórralas antes (o desmarca «Activo» para ocultarlo).`, 'error');
+      return;
+    }
+    const gl = layoutsOf(id);
     const ok = await confirmDialog({
       title: `¿Borrar «${g.name}»?`,
-      message: 'Se borra el juego con su definición de campos. Esta acción no se puede deshacer.\nSi solo quieres ocultarlo, desmarca «Activo».',
+      message: `Se borra el juego con su definición de campos${gl.length ? ` y sus ${gl.length} layouts (con sus imágenes)` : ''}. Esta acción no se puede deshacer.
+Si solo quieres ocultarlo, desmarca «Activo».`,
       confirm: 'Borrar juego', danger: true,
     });
-    if (ok && await done(() => db().repos.games.remove(id), 'Juego borrado')) navigate('juegos');
+    if (!ok) return;
+    const ops: BatchOp[] = gl.flatMap(l => [
+      ...l.pages.filter(p => p.hasImage).map(p => ({ op: 'delete' as const, col: 'layoutImages' as const, id: imageKey(l.id, p.id) })),
+      { op: 'delete' as const, col: 'layouts' as const, id: l.id },
+    ]);
+    ops.push({ op: 'delete', col: 'games', id });
+    if (await done(() => db().batch(ops), 'Juego borrado')) navigate('juegos');
   };
 
   return (
@@ -88,6 +126,12 @@ function GamePage({ id }: { id: string }) {
           <Field label="Nombre corto" hint="Para etiquetas y listas"><TextInput value={g.shortName} placeholder="p. ej. Cthulhu" onCommit={v => save({ shortName: v })} /></Field>
           <Field label="Color"><ColorPicker value={g.color} onChange={v => save({ color: v })} /></Field>
           <Field label="Estado"><Toggle label="Activo" checked={g.active} onChange={v => save({ active: v })} /></Field>
+          <Field label="Nombre del personaje" hint="El campo de la ficha que es su nombre (para listas y búsquedas)">
+            <select class="input" value={g.nameFieldKey ?? ''} onChange={e => void setNameField((e.currentTarget as HTMLSelectElement).value)}>
+              <option value="">{nameCandidates.length ? `Automático${nf ? ` («${nf.label}»)` : ''}` : 'Crea antes un campo de texto'}</option>
+              {nameCandidates.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}
+            </select>
+          </Field>
           <Field label="Descripción" wide><TextInput multiline rows={2} value={g.description} placeholder="Editorial, edición, ambientación…" onCommit={v => save({ description: v })} /></Field>
         </div>
       </section>
@@ -95,12 +139,24 @@ function GamePage({ id }: { id: string }) {
       <nav class="tabs" aria-label="Apartados del juego">
         {TABS.map(t => (
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id || undefined)}>
-            {t.label}{t.soon && <span class="soon-tag">pronto</span>}
+            {t.label}{t.id === 'fichas' && nChars > 0 && <span class="soon-tag">{nChars}</span>}{t.soon && <span class="soon-tag">pronto</span>}
           </a>
         ))}
       </nav>
 
       {tab === '' && <FieldEditor game={g} />}
+      {tab === 'layouts' && <LayoutsTab game={g} />}
+      {tab === 'fichas' && <CharacterList game={g} />}
+      {tab === 'estilo' && (
+        <section class="panel">
+          <p class="muted">
+            Cómo se ven los textos de las fichas de este juego: tipografía, tamaños y colores de títulos, negritas, listas…
+            Cada layout puede cambiar lo que quiera desde su editor.
+          </p>
+          <StyleEditor value={g.textStyle} inherited={DEFAULT_TEXT_STYLE} inheritFrom="del estilo por defecto de la app"
+            onChange={v => save({ textStyle: v })} />
+        </section>
+      )}
       {TABS.filter(t => t.soon && t.id === tab).map(t => (
         <div key={t.id} class="panel"><Empty icon="sheets" title={`${t.label}: próximamente`}>Llega en la {t.soon}.</Empty></div>
       ))}

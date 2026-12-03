@@ -81,7 +81,100 @@ export interface Game extends Meta {
   /** Copia de las claves de los campos con playerEditable (la usan las reglas de seguridad). */
   playerEditableKeys: string[];
   defaultLayoutId?: string;
+  /** Campo que hace de nombre del personaje (se copia en characters.name). */
+  nameFieldKey?: string;
+  /** Estilo de los textos de las fichas (Markdown) por defecto. */
   textStyle?: TextStyle;
+}
+
+/* ---------- layouts ---------- */
+
+export type Paper = 'A4' | 'A3' | 'Letter';
+
+/** Columna de una zona de tabla: qué columna del campo y qué ancho relativo. */
+export interface ZoneColumn {
+  key: string;
+  width: number;
+}
+
+/** Zona de datos dibujada sobre una página (coordenadas en px de la página). */
+export interface Zone {
+  id: string;
+  /** Clave del campo del juego ('' = sin asignar todavía). */
+  field: string;
+  /** Cómo se dibuja (ver zoneKindsFor). */
+  kind: FieldKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fontSize?: number;
+  align?: Align;
+  /** false = se ve en pantalla, pero sale en blanco al imprimir o exportar (para rellenar a lápiz). */
+  printable: boolean;
+  /** Solo tablas: filas y columnas que se muestran (por defecto, las del campo). */
+  rows?: number;
+  columns?: ZoneColumn[];
+}
+
+export interface LayoutPage {
+  id: string;
+  name: string;
+  /** Tamaño en px (el de la imagen de la plantilla o el del papel si no tiene). */
+  width: number;
+  height: number;
+  /** Tiene imagen de plantilla (en layoutImages/{layoutId}__{pageId}). */
+  hasImage: boolean;
+  zones: Zone[];
+}
+
+/** layouts/{id}: solo vale para un juego. */
+export interface Layout extends Meta {
+  gameId: string;
+  name: string;
+  paper: Paper;
+  /** Cambios de estilo respecto al del juego (solo lo que cambia). */
+  textStyle?: TextStyle;
+  pages: LayoutPage[];
+}
+
+/** layoutImages/{layoutId}__{pageId}: la imagen de la plantilla (JPEG comprimido). */
+export interface LayoutImage extends Meta {
+  image: string;
+}
+
+/* ---------- fichas ---------- */
+
+export type CharacterStatus = 'active' | 'dead' | 'retired';
+export type CellValue = string | boolean;
+export type TableRow = Record<string, CellValue>;
+export type FieldValue = string | boolean | TableRow[];
+
+/** characters/{id} */
+export interface Character extends Meta {
+  gameId: string;
+  /** '' o ausente = ficha sin asignar. */
+  playerId?: string;
+  /** Copia del campo nombre del juego (para listas y búsquedas). */
+  name: string;
+  status: CharacterStatus;
+  /** Mapa plano clave de campo → valor (las reglas comparan qué claves cambia un jugador). */
+  values: Record<string, FieldValue>;
+}
+
+/** portraits/{characterId}: la imagen y su encuadre (aparte, para que las listas carguen rápido). */
+export interface Portrait extends Meta {
+  image: string;
+  /** cover = rellenar la zona (con encuadre); contain = verla entera. */
+  fit: 'cover' | 'contain';
+  /** Encuadre en % (solo con cover). */
+  x: number;
+  y: number;
+}
+
+/** characterNotes/{characterId}: notas solo para admin y master. */
+export interface CharacterNotes extends Meta {
+  notes: string;
 }
 
 /* ---------- jugadores y grupos ---------- */

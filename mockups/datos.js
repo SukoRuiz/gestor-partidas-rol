@@ -2,12 +2,12 @@
 window.DATOS = {
   usuario: { nombre: 'Àlex', rol: 'Master' },
   juegos: [
-    { id: 'og', nombre: 'Old Gods of Appalachia', corto: 'OGOA', tono: '#c0392b', aventuras: 3, partidas: 2, fichas: 9, horas: 58 },
+    { id: 'vs', nombre: 'El Valle Sombrío', corto: 'Valle', tono: '#c0392b', aventuras: 3, partidas: 2, fichas: 9, horas: 58 },
     { id: 'co', nombre: 'La Llamada de Cthulhu', corto: 'Cthulhu', tono: '#2e8b57', aventuras: 4, partidas: 1, fichas: 5, horas: 14 },
     { id: 'va', nombre: 'Vampiro: La Mascarada', corto: 'Vampiro', tono: '#8e44ad', aventuras: 1, partidas: 1, fichas: 4, horas: 7.5 },
   ],
   partidas: [
-    { id: 'p1', nombre: 'Las Cinco Muertes', juego: 'og', aventura: 'Las Cinco Muertes', duracion: 'Campaña', origen: 'Publicada',
+    { id: 'p1', nombre: 'La Cripta Hundida', juego: 'vs', aventura: 'La Cripta Hundida', duracion: 'Campaña', origen: 'Publicada',
       grupo: 'Los del jueves', master: 'Àlex', estado: 'Activa', sesiones: 9, horas: 31.5, objetivo: 40, asistencia: 0.92,
       ultima: '26 nov', proxima: 'jue 3 dic · 18:00', ritmo: '7 días', media: '3,5 h' },
     { id: 'p2', nombre: 'Las máscaras de Nyarlathotep', juego: 'co', aventura: 'Las máscaras de Nyarlathotep', duracion: 'Campaña', origen: 'Publicada',
@@ -25,7 +25,7 @@ window.DATOS = {
     { jugador: 'Nil', personaje: 'Silas Bane', estado: 'Activa', fuera: 'Club Mimic' },
   ],
   sesiones: [
-    { n: 9, fecha: '26 nov', titulo: 'Rescate nocturno en las Cinco Muertes', real: 4, prevista: 3.5, asis: '5/5' },
+    { n: 9, fecha: '26 nov', titulo: 'Rescate nocturno en la Cripta Hundida', real: 4, prevista: 3.5, asis: '5/5' },
     { n: 8, fecha: '19 nov', titulo: 'El entierro en la pradera salvaje', real: 3.25, prevista: 3.5, asis: '4/5' },
     { n: 7, fecha: '12 nov', titulo: 'La mina abandonada', real: 3.5, prevista: 3.5, asis: '5/5' },
     { n: 6, fecha: '5 nov', titulo: 'Cantos en el pantano', real: 4.25, prevista: 3.5, asis: '5/5' },
@@ -34,7 +34,7 @@ window.DATOS = {
   ],
   horasMes: [['jul', 7], ['ago', 3.5], ['sep', 10.5], ['oct', 17], ['nov', 18.5], ['dic', 0]],
   ficha: {
-    nombre: 'Jasper Stonehill', jugador: 'Marta', juego: 'og', estado: 'Activa', layout: 'Periódico A3',
+    nombre: 'Jasper Stonehill', jugador: 'Marta', juego: 'vs', estado: 'Activa', layout: 'Periódico A3',
     descriptor: 'Tenaz', tipo: 'Explorador', foco: 'Conoce lo incognoscible', grado: 2, esfuerzo: 1, px: 4,
     reservas: [['Vigor', 14, '10 · +4', 1], ['Velocidad', 12, '10 · +2', 0], ['Intelecto', 9, '9', 1]],
     habilidades: [['Rastrear', 'E'], ['Escalar', 'E'], ['Supervivencia', 'E'], ['Saber oculto', 'E'], ['Mentir', 'I']],

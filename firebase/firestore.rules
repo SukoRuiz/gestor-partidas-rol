@@ -7,7 +7,8 @@ rules_version = '2';
 // - admin y master ("staff") leen y escriben todo; solo admin gestiona users.
 // - player: lee sus fichas, las partidas y sesiones donde juega (memberIds) y los datos comunes
 //   (juegos, layouts, aventuras, grupos, nombres de jugadores); modifica solo el retrato de sus fichas
-//   y los valores de los campos que el juego marca como editables (games.playerEditableKeys).
+//   y los valores de los campos que el juego marca como editables (games.playerEditableKeys), y la copia
+//   del nombre si el campo nombre del juego (games.nameFieldKey) es uno de ellos.
 // - Lo privado (contacto y notas de jugadores, notas "solo master" de fichas) va en colecciones aparte.
 // - Cualquier colección no listada aquí queda cerrada.
 //
@@ -31,6 +32,8 @@ service cloud.firestore {
     function myPlayerId() { return me().playerId; }
 
     function characterDoc(id) { return get(/databases/$(database)/documents/characters/$(id)).data; }
+    function gameDoc(id) { return get(/databases/$(database)/documents/games/$(id)).data; }
+    function editableKeys(gameId) { return gameDoc(gameId).get('playerEditableKeys', []); }
     function ownsCharacterId(id) {
       return isPlayer()
         && exists(/databases/$(database)/documents/characters/$(id))
@@ -54,12 +57,15 @@ service cloud.firestore {
       allow update: if isStaff() || (
         isPlayer()
         && resource.data.playerId == myPlayerId()
-        // el jugador solo toca los valores (y la marca de quién/cuándo)...
+        // el jugador solo toca los valores, la copia del nombre (y la marca de quién/cuándo)...
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['values', 'updatedAt', 'updatedBy'])
-        // ...y de los valores, solo los campos editables por el jugador en su juego
+             .hasOnly(['values', 'name', 'updatedAt', 'updatedBy'])
+        // ...de los valores, solo los campos editables por el jugador en su juego...
         && request.resource.data.values.diff(resource.data.values).affectedKeys()
-             .hasOnly(get(/databases/$(database)/documents/games/$(resource.data.gameId)).data.get('playerEditableKeys', []))
+             .hasOnly(editableKeys(resource.data.gameId))
+        // ...y la copia del nombre, solo si el campo nombre es editable por el jugador
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
+            || gameDoc(resource.data.gameId).get('nameFieldKey', '') in editableKeys(resource.data.gameId))
       );
     }
     match /portraits/{id} {

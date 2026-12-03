@@ -6,7 +6,7 @@ El usuario no programa: Claude desarrolla y mantiene el proyecto. Explicar en es
 - Diseño completo en `docs/` (empezar por `docs/README.md`). Antes de cambiar algo de modelo, permisos o
   arquitectura, leer el documento correspondiente y **actualizarlo** en el mismo cambio. Decisiones nuevas → `docs/02-decisiones.md`.
 - Estado del plan en `docs/06-fases.md`: actualizarlo al terminar cada fase.
-- El proyecto anterior está en `../fichas-ogoa` (solo como referencia de funcionalidades y para la migración; se archivará).
+- La ruta del proyecto anterior está en `scripts/migration/entrada/configuracion.json` (`proyectoAnterior`, carpeta ignorada por git): solo como referencia de funcionalidades y para la migración; se archivará.
 
 ## Reglas
 - **Idioma**: interfaz, textos y documentación en español. Código, identificadores, colecciones y campos en inglés.

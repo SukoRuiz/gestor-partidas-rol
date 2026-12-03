@@ -85,7 +85,7 @@ await check('añadir varios: crea los campos', async () => {
   await page.getByRole('dialog').getByRole('textbox').last().fill('Fuerza | número\nDestreza\nSuerte');
   await page.getByRole('dialog').getByRole('button', { name: /Añadir 3 campos/ }).click();
   await expectText('3 campos · 0 editables por el jugador');
-  await expectText('destreza');
+  await page.locator('.frow-key', { hasText: 'destreza' }).waitFor({ timeout: 3000 });
 });
 
 await check('marca un campo como editable por el jugador', async () => {
@@ -165,7 +165,11 @@ await check('usuarios: valida antes de dar acceso', async () => {
   await form.getByRole('combobox', { name: /^Jugador/ }).selectOption({ label: 'Laia Demo' });
   await btn.click();
   await expectText('nueva.persona@example.com');
-  if (await form.getByLabel('Correo de Google', { exact: true }).inputValue() !== '') throw new Error('el formulario no se ha vaciado');
+  // el formulario se vacía cuando el servidor confirma el alta
+  for (let i = 0; await form.getByLabel('Correo de Google', { exact: true }).inputValue() !== ''; i++) {
+    if (i > 30) throw new Error('el formulario no se ha vaciado');
+    await page.waitForTimeout(100);
+  }
 });
 
 await check('ajustes: añade, renombra y quita opciones', async () => {
@@ -186,6 +190,109 @@ await check('ajustes: añade, renombra y quita opciones', async () => {
   if (await list.locator('.item').count() !== 4) throw new Error('no se ha quitado');
 });
 
+/* ---------- layouts y fichas (con el juego de prueba: campos Fuerza, Destreza y Habilidades) ---------- */
+let gameUrl = '';
+await check('layouts: crea un layout con una página en blanco', async () => {
+  await go('juegos');
+  await page.getByRole('link', { name: /Juego de prueba/ }).click();
+  await page.waitForURL(/#\/juegos\/[^/]+$/);
+  gameUrl = page.url();
+  await page.getByRole('link', { name: 'Layouts' }).click();
+  await page.getByRole('button', { name: 'Nuevo layout' }).click();
+  await page.waitForURL(/\/layouts\/.+/);
+  await page.getByRole('button', { name: 'Página', exact: true }).click();
+  await page.getByRole('button', { name: 'En blanco, vertical' }).click();
+  await expectText('1000 × 1414 px');
+});
+
+await check('layouts: dibuja una zona y le asigna un campo', async () => {
+  const box = await page.locator('.lc-inner').boundingBox();
+  await page.mouse.move(box.x + 60, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 200, box.y + 90, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('.zone-panel select').first().selectOption({ label: 'Fuerza' });
+  await page.locator('.lz .lz-label', { hasText: 'Fuerza' }).waitFor();
+});
+
+await check('layouts: zona no imprimible y deshacer', async () => {
+  const toggle = page.getByLabel('Se imprime');
+  await page.getByText('Se imprime').click();
+  if (await toggle.isChecked()) throw new Error('debería estar desmarcado');
+  await page.locator('.lz.lz-np').waitFor();
+  await page.locator('.lc-inner').press('Control+z');
+  await page.locator('.lz.lz-np').waitFor({ state: 'detached' });
+});
+
+await check('layouts: añade una página con imagen de plantilla', async () => {
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 800; c.height = 600;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4ecd8'; g.fillRect(0, 0, 800, 600);
+    g.strokeStyle = '#333'; g.strokeRect(40, 40, 720, 520);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByRole('button', { name: 'Página', exact: true }).click();
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: /Con imagen de plantilla/ }).click(),
+  ]);
+  await chooser.setFiles({ name: 'plantilla.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expectText('800 × 600 px · horizontal');
+  await page.locator('.lc-inner img.sheet-bg').waitFor();
+});
+
+let sheetUrl = '';
+await check('fichas: crea una ficha y la rellena sobre el layout', async () => {
+  await go('fichas');
+  await page.getByRole('button', { name: 'Nueva ficha' }).click();
+  const d = page.getByRole('dialog');
+  await d.locator('select').first().selectOption({ label: 'Juego de prueba' });
+  await d.getByLabel('Nombre del personaje').fill('Heroína de prueba');
+  await d.getByRole('button', { name: 'Crear ficha' }).click();
+  await page.waitForURL(/#\/fichas\/.+/);
+  sheetUrl = page.url();
+  await page.locator('.sheet-page').getByLabel('Fuerza').fill('14');
+  await page.getByText('Datos que no están en este layout (2)').click();
+  await page.locator('.ff').getByLabel('Destreza').fill('ágil');
+  await page.waitForTimeout(1200); // se guarda poco después de escribir
+  // salir y volver (con el backend en memoria no se puede recargar: vuelve a los datos de ejemplo)
+  await go('fichas');
+  await page.goto(sheetUrl);
+  await page.locator('.sheet-page').getByLabel('Fuerza').waitFor();
+  const v = await page.locator('.sheet-page').getByLabel('Fuerza').inputValue();
+  if (v !== '14') throw new Error(`Fuerza = «${v}»`);
+});
+
+await check('fichas: exporta a PDF y a imágenes', async () => {
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'PDF', exact: true }).click()]);
+  if (!pdf.suggestedFilename().endsWith('.pdf')) throw new Error(pdf.suggestedFilename());
+  const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Imagen', exact: true }).click()]);
+  if (!zip.suggestedFilename().endsWith('.zip')) throw new Error(zip.suggestedFilename());
+});
+
+await check('fichas: notas solo master', async () => {
+  const notes = page.getByLabel('Notas solo master');
+  await notes.fill('Secreto de prueba');
+  await notes.blur();
+  await page.waitForTimeout(300);
+  await go('fichas');
+  await page.goto(sheetUrl);
+  await page.getByLabel('Notas solo master').waitFor();
+  if (await page.getByLabel('Notas solo master').inputValue() !== 'Secreto de prueba') throw new Error('no se han guardado');
+});
+
+await check('no deja borrar un juego con fichas; borra la ficha', async () => {
+  await page.goto(gameUrl);
+  await page.getByRole('button', { name: 'Borrar juego' }).click();
+  await expectText('No se puede borrar');
+  await page.goto(sheetUrl);
+  await page.getByRole('button', { name: 'Borrar ficha' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar ficha' }).click();
+  await page.waitForURL(/#\/fichas$/);
+});
+
 await check('borra el juego de prueba', async () => {
   await go('juegos');
   await page.getByRole('link', { name: /Juego de prueba/ }).click();
@@ -204,6 +311,53 @@ await check('móvil: barra inferior y menú «Más»', async () => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (overflow > 0) throw new Error(`la página se sale ${overflow}px de ancho`);
 });
+
+/* ---------- como jugadora (solo con los emuladores: hacen falta las reglas y otro usuario) ---------- */
+if (process.argv.includes('--player')) {
+  await check('jugadora: entra con su cuenta', async () => {
+    await page.setViewportSize({ width: 1400, height: 1000 });
+    await go('');
+    await page.locator('.user-btn').click();
+    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('button', { name: 'Entrar con Google' }).click(),
+    ]);
+    await popup.waitForLoadState();
+    await popup.getByText('Add new account').click();
+    await popup.getByLabel('Email').fill('jugadora@demo.local');
+    await popup.getByLabel('Display name').fill('Jugadora Demo');
+    await popup.getByRole('button', { name: /Sign in with Google/ }).click();
+    await expectText('Jugadora Demo');
+  });
+
+  await check('jugadora: solo ve su ficha', async () => {
+    await go('fichas');
+    await page.getByRole('link', { name: /Heroína/ }).waitFor();
+    if (await page.getByText('Otro personaje').count()) throw new Error('ve una ficha ajena');
+    await page.getByRole('link', { name: /Heroína/ }).click();
+    await page.waitForURL(/#\/fichas\/demo-c1$/);
+    await page.locator('.sheet-page').waitFor();
+  });
+
+  await check('jugadora: solo cambia los campos del jugador y no ve las notas del master', async () => {
+    if (await page.locator('.sheet-page input').count()) throw new Error('puede escribir en campos que no son suyos');
+    if (await page.getByText('Notas solo master').count()) throw new Error('ve las notas del master');
+    await page.locator('.sheet-page [data-ph="Equipo"]').click();
+    await page.getByRole('dialog').locator('textarea').fill('- Cuerda\n- Antorcha');
+    await page.getByRole('button', { name: 'Hecho' }).click();
+    await page.waitForTimeout(1200);
+    await go('fichas');
+    await page.goto(`${BASE}/#/fichas/demo-c1`);
+    await page.locator('.sheet-page li', { hasText: 'Antorcha' }).waitFor();
+  });
+
+  await check('jugadora: no ve las secciones de admin y master', async () => {
+    for (const name of ['Juegos', 'Grupos', 'Usuarios', 'Ajustes']) {
+      if (await page.locator('.rail').getByRole('link', { name, exact: true }).count()) throw new Error(`ve «${name}»`);
+    }
+  });
+}
 
 await check('sin errores en la consola', async () => {
   if (errors.length) throw new Error(errors.join(' | '));

@@ -3,7 +3,7 @@
  * Se lanza con `npm run e2e`, que arranca los emuladores y ejecuta este guion:
  *   1. carga datos de ejemplo en el emulador (sin pasar por las reglas);
  *   2. arranca la app en local conectada a los emuladores;
- *   3. ejecuta scripts/smoke.mjs entrando con Google (simulado) como admin.
+ *   3. ejecuta scripts/smoke.mjs entrando con Google (simulado) como admin y, al final, como jugadora.
  * Nada sale del PC ni toca los datos reales.
  */
 import { spawn } from 'node:child_process';
@@ -21,10 +21,25 @@ const fields = [
   field('fuerza', 'Fuerza', 'number', 'Características'),
   field('equipo', 'Equipo', 'longText', 'Textos', true),
 ];
+const zone = (id, field, kind, x, y, w, h) => ({ id, field, kind, x, y, w, h, printable: true });
 const seed = {
   'users/admin@demo.local': { role: 'admin', active: true },
+  'users/jugadora@demo.local': { role: 'player', active: true, playerId: 'demo-p1' },
   'users/master@example.com': { role: 'master', active: true },
-  'games/demo-g1': { name: 'Juego de ejemplo', shortName: 'Ejemplo', description: '', color: '#c0392b', active: true, fields, playerEditableKeys: ['equipo'] },
+  'games/demo-g1': {
+    name: 'Juego de ejemplo', shortName: 'Ejemplo', description: '', color: '#c0392b', active: true, fields,
+    playerEditableKeys: ['equipo'], defaultLayoutId: 'demo-l1',
+  },
+  'layouts/demo-l1': {
+    gameId: 'demo-g1', name: 'Ficha de ejemplo', paper: 'A4',
+    pages: [{
+      id: 'p1', name: 'Anverso', width: 1000, height: 1414, hasImage: false,
+      zones: [zone('z1', 'nombre', 'text', 60, 60, 600, 50), zone('z2', 'fuerza', 'text', 60, 140, 160, 60), zone('z3', 'equipo', 'longText', 60, 240, 880, 300)],
+    }],
+  },
+  'characters/demo-c1': { gameId: 'demo-g1', playerId: 'demo-p1', name: 'Heroína', status: 'active', values: { nombre: 'Heroína', fuerza: '12' } },
+  'characters/demo-c2': { gameId: 'demo-g1', playerId: 'demo-p2', name: 'Otro personaje', status: 'active', values: { nombre: 'Otro personaje' } },
+  'characterNotes/demo-c1': { notes: 'Secreto del master' },
   'players/demo-p1': { name: 'Marta Ejemplo', active: true },
   'players/demo-p2': { name: 'Jordi Prueba', active: true },
   'players/demo-p3': { name: 'Laia Demo', active: true },
@@ -58,7 +73,7 @@ for (let i = 0; ; i++) {
 
 /* ---------- 3. la prueba de humo, entrando con Google simulado ---------- */
 const code = await new Promise(resolve => {
-  const p = spawn(process.execPath, ['scripts/smoke.mjs', `http://localhost:${PORT}`, '--login'], { stdio: 'inherit' });
+  const p = spawn(process.execPath, ['scripts/smoke.mjs', `http://localhost:${PORT}`, '--login', '--player'], { stdio: 'inherit' });
   p.on('exit', resolve);
 });
 vite.kill();

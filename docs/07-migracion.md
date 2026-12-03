@@ -27,10 +27,13 @@ Se puede ensayar todas las veces que haga falta contra un proyecto vacío.
 
 | Antes | Después |
 |---|---|
-| Catálogo de campos (`CATALOG`, `TABLES`) | **Juego** "Old Gods of Appalachia" con sus `fields` (mismas claves: `might.pool`, `skills`…) |
+| Catálogo de campos (`CATALOG`, `TABLES`) | **Juego** del proyecto anterior con sus `fields`. Las claves **sin puntos** (`might.pool` → `might-pool`): el punto separa rutas al guardar. Las mismas claves en los layouts y en `values` |
 | Layouts incluidos en código + imágenes `img/` | `layouts` del juego (imágenes comprimidas en `layoutImages`). Si hay versión modificada guardada en la base de datos y es de la versión actual, se usa esa |
 | Layouts creados en la web | `layouts` del juego, con sus imágenes |
-| `characters.data` (objeto anidado) | `characters.values` (**mapa plano**: `data.might.pool` → `"might.pool"`; las tablas, como lista) + `gameId`, `name`, `status: active` |
+| Zonas `{ k, f, x, y, w, h, fs, cls, cols }` | `Zone { id, field, kind, x, y, w, h, fontSize, align, printable: true, columns }`: `k` `md` → `longText`, `cb` → `check`, el resto igual; `cls: 'center'` → `align: 'center'`; `cols [{ c, w }]` → `columns [{ key, width }]` |
+| `size` del layout | `paper` |
+| `data.portraitFit`, `data.portraitPos` | `portraits/{id}`: `fit`, `x`, `y` |
+| `characters.data` (objeto anidado) | `characters.values` (**mapa plano**: `data.might.pool` → `"might-pool"`; las tablas, como lista de filas) + `gameId`, `name`, `status: active` |
 | `data.playerId` / `data.player` | `characters.playerId` |
 | `portraits` | `portraits` |
 | `players` (`name`, `contact`, `notes`, `active`) | `players` (`name`, `active`) + `playerNotes` (`contact`, `notes`) |

@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { config } from '@/config';
 import type { WithId } from '@/domain/types';
-import type { AuthService, Backend, BatchOp, Collections, CollectionName, Filter, Repo } from '../../types';
+import { COLLECTIONS, type AuthService, type Backend, type BatchOp, type Collections, type CollectionName, type Filter, type Repo } from '../../types';
 
 export function createFirebaseBackend(): Backend {
   const app = initializeApp(config.firebase);
@@ -28,7 +28,7 @@ export function createFirebaseBackend(): Backend {
     connectFirestoreEmulator(db, '127.0.0.1', 8181);
   }
 
-  /** En un cambio, `undefined` significa "quitar el campo". */
+  /** En un cambio, `undefined` significa "quitar el campo". Las claves con punto son rutas ("values.fuerza"). */
   const patchData = (patch: object) =>
     Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === undefined ? deleteField() : v]));
 
@@ -68,6 +68,7 @@ export function createFirebaseBackend(): Backend {
       },
       set: (id, data) => setDoc(doc(col, id), { ...data, updatedAt: now(), updatedBy: who() }),
       update: (id, patch) => updateDoc(doc(col, id), { ...patchData(patch), updatedAt: now(), updatedBy: who() }),
+      updatePaths: (id, paths) => updateDoc(doc(col, id), { ...patchData(paths), updatedAt: now(), updatedBy: who() }),
       remove: id => deleteDoc(doc(col, id)),
       watch(cb, onError, filter) {
         return onSnapshot(q(filter), s => cb(s.docs.map(fromSnap)), onError);
@@ -97,14 +98,7 @@ export function createFirebaseBackend(): Backend {
   return {
     name: 'Firebase',
     auth: authService,
-    repos: {
-      users: repo('users'),
-      games: repo('games'),
-      players: repo('players'),
-      playerNotes: repo('playerNotes'),
-      groups: repo('groups'),
-      config: repo('config'),
-    },
+    repos: Object.fromEntries(COLLECTIONS.map(c => [c, repo(c)])) as Backend['repos'],
     batch,
   };
 }

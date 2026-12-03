@@ -14,6 +14,7 @@ import { GroupsSection } from '@/features/groups/GroupsSection';
 import { UsersPage } from '@/features/users/UsersPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { ComingSoon } from '@/features/home/ComingSoon';
+import { CharactersSection } from '@/features/characters/CharactersSection';
 
 const ICON_URL = './icons/icon.svg';
 
@@ -38,7 +39,7 @@ const NAV: NavItem[] = [
   { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: soon('Partidas', 'fase 5'), who: 'staff', soon: true },
   { section: 'grupos', label: 'Grupos', title: 'Grupos', icon: 'groups', page: GroupsSection, who: 'staff' },
   { section: 'jugadores', label: 'Jugadores', title: 'Jugadores', icon: 'players', page: PlayersSection, who: 'staff', extra: true },
-  { section: 'fichas', label: 'Fichas', title: 'Fichas', icon: 'sheets', page: soon('Fichas', 'fase 4'), who: 'staff', soon: true, extra: true },
+  { section: 'fichas', label: 'Fichas', title: 'Fichas', icon: 'sheets', page: CharactersSection, who: 'all', extra: true },
   { section: 'estadisticas', label: 'Datos', title: 'Estadísticas', icon: 'stats', page: soon('Estadísticas', 'fase 6'), who: 'staff', soon: true, extra: true },
   { section: 'usuarios', label: 'Usuarios', title: 'Usuarios', icon: 'users', page: UsersPage, who: 'admin', extra: true },
   { section: 'ajustes', label: 'Ajustes', title: 'Ajustes', icon: 'settings', page: SettingsPage, who: 'staff', extra: true },

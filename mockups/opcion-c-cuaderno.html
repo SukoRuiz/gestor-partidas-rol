@@ -94,7 +94,7 @@ const VISTAS = {
         <a class="tarjeta con-cinta" href="#partida" style="display:block"><div class="fila">${sello(j.corto, j.tono)}<span class="mut">${p.proxima}</span></div>
         <h3 style="margin-top:8px">${p.nombre}</h3><div class="mut">${p.grupo} · master ${p.master}</div></a>`; }).join('')}
       <h2>Últimas sesiones</h2>
-      <ul class="diario">${D.sesiones.slice(0, 4).map(s => `<li><span class="f">${s.fecha}</span><span><b>${s.titulo}</b><br><span class="mut">Las Cinco Muertes · ${s.asis} presentes</span></span><span class="num">${U.h(s.real)}</span></li>`).join('')}</ul>
+      <ul class="diario">${D.sesiones.slice(0, 4).map(s => `<li><span class="f">${s.fecha}</span><span><b>${s.titulo}</b><br><span class="mut">La Cripta Hundida · ${s.asis} presentes</span></span><span class="num">${U.h(s.real)}</span></li>`).join('')}</ul>
     </div><div>
       <h2>Partidas abiertas</h2>
       ${D.partidas.map(p => { const j = U.juego(p.juego); return `
@@ -128,7 +128,7 @@ const VISTAS = {
     <div class="fila" style="justify-content:space-between;margin:4px 0 22px"><div><h1>${f.nombre}</h1><div class="fila" style="margin-top:8px">${sello(j.corto, j.tono)}${sello(f.estado, '#3d7a4a')}<span class="mut">de ${f.jugador} · layout ${f.layout}</span></div></div>
       <div class="fila"><button class="btn">${ICON('imprimir')}Imprimir / PDF</button><button class="btn pri">Editar</button></div></div>
     <div class="ficha-lay"><div>${U.hoja()}</div><div>
-      <div class="tarjeta"><h3>Datos</h3><dl><dt>Juego</dt><dd>${j.nombre}</dd><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partidas</dt><dd>Las Cinco Muertes</dd><dt>Editado</dt><dd>hace 2 días</dd></dl></div>
+      <div class="tarjeta"><h3>Datos</h3><dl><dt>Juego</dt><dd>${j.nombre}</dd><dt>Jugador</dt><dd>${f.jugador}</dd><dt>Partidas</dt><dd>La Cripta Hundida</dd><dt>Editado</dt><dd>hace 2 días</dd></dl></div>
       <div class="postit" style="margin-top:22px"><small>🔒 SOLO MASTER</small>El predicador es su padre. Revelarlo en la sesión 11.</div>
       <p class="mut" style="margin-top:22px;font-size:13px">La fila «(a lápiz)» es una zona no imprimible: se ve aquí, sale en blanco en papel.</p>
     </div></div>`;
