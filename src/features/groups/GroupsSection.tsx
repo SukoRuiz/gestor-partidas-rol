@@ -12,6 +12,7 @@ import { confirmDialog, done, run } from '@/ui/feedback';
 import { createPlayer } from '@/features/players/PlayersSection';
 import { CampaignList } from '@/features/campaigns/CampaignsSection';
 import { campaignsOfGroup } from '@/features/campaigns/ops';
+import { statsHref } from '@/features/stats/StatsSection';
 
 export function GroupsSection() {
   if (!loaded.value.groups || !loaded.value.players) return <Loading />;
@@ -128,7 +129,10 @@ Si ya no jugáis juntos, desmarca «Activo».`,
       </section>
 
       <section class="panel">
-        <h2><Icon name="campaigns" />Partidas del grupo <span class="muted small">({campaignsOfGroup(id).length})</span></h2>
+        <div class="row between wrap">
+          <h2><Icon name="campaigns" />Partidas del grupo <span class="muted small">({campaignsOfGroup(id).length})</span></h2>
+          {campaignsOfGroup(id).length > 0 && <a class="btn btn-ghost" href={statsHref('grupo', id)}><Icon name="stats" size={16} />Estadísticas del grupo</a>}
+        </div>
         <CampaignList groupId={id} />
       </section>
     </div>

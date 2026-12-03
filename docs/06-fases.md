@@ -8,8 +8,8 @@
 | **3 · Núcleo** | Capa de datos (Firebase), login y usuarios/roles, marco de la app (menú, rutas), juegos con editor de campos, jugadores, grupos, listas editables. Pruebas: lógica, reglas y recorrido completo con emuladores | ✅ hecho |
 | **4 · Fichas y layouts** | Visor/edición de fichas, editor de layouts (zonas no imprimibles, estilos de Markdown con vista previa), impresión / PDF / imagen, notas solo master, estado de la ficha. Pruebas: también la vista de jugador con las reglas reales | ✅ hecho |
 | **5 · Aventuras, partidas y sesiones** | Aventuras en cada juego; partidas con juego, aventura, grupo (o sin grupo), master y jugadores de otros grupos; sesiones con horario previsto y real, pausas y asistencia; avance y ritmo (plan, estimación de fin, retraso); layout de la partida e impresión / PDF de todas sus fichas; próximas sesiones en el inicio; partidas en la página de cada jugador y grupo | ✅ hecho |
-| **6 · Estadísticas** | Dashboards: general, por juego, aventura, grupo, master, partida y jugador | ⏳ siguiente |
-| **7 · Migración y puesta en marcha** | Antes, preguntar si se limpian los datos de prueba (se conservan los usuarios y el jugador master); después, migrar los datos reales, comprobar, publicar y archivar el proyecto anterior | |
+| **6 · Estadísticas** | Sección «Datos» y pestaña en cada juego y partida, enlaces desde grupo y jugador. Filtros por periodo, juego, aventura, grupo, master, partida y jugador; cifras, horas por sesión y por mes, avance de la aventura, asistencia, fichas por estado, tablas por partida, juego, aventura, grupo, master, jugador, horas por jugador y juego, y sesiones | ✅ hecho |
+| **7 · Migración y puesta en marcha** | Antes, preguntar si se limpian los datos de prueba (se conservan los usuarios y el jugador master); después, migrar los datos reales, comprobar, publicar y archivar el proyecto anterior | ⏳ siguiente |
 | **8 · Vista de jugador** | Interfaz del rol jugador (las reglas ya existen desde la fase 3) | |
 | **9 · Nuevos juegos** | Cthulhu y otros: campos y layouts a partir de imágenes de sus fichas | |
 | Futuro | Traslado al NAS (Docker) | |

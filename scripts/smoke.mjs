@@ -358,6 +358,23 @@ await check('partidas: PDF con las fichas de la partida', async () => {
   if (!pdf.suggestedFilename().endsWith('.pdf')) throw new Error(pdf.suggestedFilename());
 });
 
+await check('estadísticas: de la partida, filtradas por juego y del grupo', async () => {
+  await page.goto(campaignUrl);
+  await page.getByRole('link', { name: /^Estadísticas/ }).click();
+  await page.getByRole('heading', { name: /Avance de la aventura/ }).waitFor();
+  await page.locator('.chart svg').first().waitFor();
+  await go('estadisticas');
+  await page.getByRole('heading', { name: 'Horas por sesión' }).waitFor();
+  await page.getByLabel('Juego', { exact: true }).selectOption({ label: 'Juego de prueba' });
+  await page.locator('.stats-tiles').getByText('3,3 h').waitFor(); // la sesión de 3 h 15 min
+  if (await page.locator('.stats-panel', { hasText: 'Sesiones' }).getByText('Partida de prueba').count() !== 1) throw new Error('falta la sesión de la partida');
+  await go('grupos');
+  await page.getByRole('link', { name: /Grupo de prueba/ }).click();
+  await page.getByRole('link', { name: 'Estadísticas del grupo' }).click();
+  await page.waitForURL(/#\/estadisticas\/grupo\/.+/);
+  await page.locator('.stats-tiles').getByText('3,3 h').waitFor();
+});
+
 await check('partidas: el jugador y el grupo no se borran mientras tengan partidas', async () => {
   await go('grupos');
   await page.getByRole('link', { name: /Grupo de prueba/ }).click();

@@ -22,6 +22,7 @@ import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { exportPdf, layoutFor, printSheets, type PrintItem } from '@/sheet/print';
 import { optionLabel } from '@/features/adventures/AdventuresTab';
 import { SessionDialog } from './SessionDialog';
+import { StatsPanel } from '@/features/stats/StatsSection';
 import { campaignsOfAdventure, deleteCampaign, saveMembers } from './ops';
 import { masterOptions } from './masters';
 
@@ -29,6 +30,7 @@ const TABS = [
   { id: '', label: 'Sesiones' },
   { id: 'jugadores', label: 'Jugadores y fichas' },
   { id: 'datos', label: 'Datos de la partida' },
+  { id: 'estadisticas', label: 'Estadísticas' },
 ];
 
 export function CampaignPage({ id }: { id: string }) {
@@ -140,6 +142,7 @@ export function CampaignPage({ id }: { id: string }) {
       {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => setEditing(s)} />}
       {tab === 'jugadores' && <MembersTab c={c} />}
       {tab === 'datos' && <DataTab c={c} />}
+      {tab === 'estadisticas' && <StatsPanel key={c.id} fixed={{ campaignId: c.id }} />}
 
       {editing && <SessionDialog c={c} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>

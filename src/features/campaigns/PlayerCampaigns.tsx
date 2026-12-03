@@ -7,6 +7,7 @@ import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip } from '@/ui/bits';
 import { campaignsSorted } from './CampaignsSection';
+import { statsHref } from '@/features/stats/StatsSection';
 
 export function PlayerCampaigns({ playerId }: { playerId: string }) {
   const mine = sessions.value.filter(s => playerId in (s.attendance ?? {}));
@@ -14,7 +15,10 @@ export function PlayerCampaigns({ playerId }: { playerId: string }) {
   const list = campaignsSorted().filter(c => c.masterId === playerId || c.members.some(m => m.playerId === playerId) || mine.some(s => s.campaignId === c.id));
   return (
     <section class="panel">
-      <h2><Icon name="campaigns" />Partidas</h2>
+      <div class="row between wrap">
+        <h2><Icon name="campaigns" />Partidas</h2>
+        {list.length > 0 && <a class="btn btn-ghost" href={statsHref('jugador', playerId)}><Icon name="stats" size={16} />Estadísticas</a>}
+      </div>
       <div class="mini-kpis">
         <div><small>Sesiones jugadas</small><b>{total?.pres ?? 0}</b><span class="muted small">{total ? `de ${total.conv} convocadas` : 'ninguna todavía'}</span></div>
         <div><small>Asistencia</small><b>{fmtPct(total?.pct)}</b></div>

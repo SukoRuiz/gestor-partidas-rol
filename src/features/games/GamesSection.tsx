@@ -18,6 +18,7 @@ import { nameField } from '@/domain/characters';
 import { adventures, characters, layoutsOf } from '@/app/state';
 import { AdventuresTab } from '@/features/adventures/AdventuresTab';
 import { CampaignList } from '@/features/campaigns/CampaignsSection';
+import { StatsPanel } from '@/features/stats/StatsSection';
 import { campaignsOfGame } from '@/features/campaigns/ops';
 import { imageKey } from '@/domain/layouts';
 
@@ -70,6 +71,7 @@ const TABS: { id: string; label: string; soon?: string }[] = [
   { id: 'fichas', label: 'Fichas' },
   { id: 'aventuras', label: 'Aventuras' },
   { id: 'partidas', label: 'Partidas' },
+  { id: 'estadisticas', label: 'Estadísticas' },
 ];
 
 function GamePage({ id }: { id: string }) {
@@ -159,6 +161,7 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       {tab === 'fichas' && <CharacterList game={g} />}
       {tab === 'aventuras' && <AdventuresTab game={g} />}
       {tab === 'partidas' && <CampaignList gameId={g.id} />}
+      {tab === 'estadisticas' && <StatsPanel key={g.id} fixed={{ gameId: g.id }} />}
       {tab === 'estilo' && (
         <section class="panel">
           <p class="muted">
