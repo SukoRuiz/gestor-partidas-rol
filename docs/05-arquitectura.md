@@ -42,7 +42,7 @@ interface Repo<T> {
   watch(cb, onError, filter?); watchOne(id, cb, onError);   // cambios en tiempo real
 }
 interface AuthService { onChange(cb); signIn(); signOut(); }
-interface Backend { name; auth; repos: { users, games, layouts, layoutImages, characters, portraits, characterNotes, players, … }; batch(ops) }
+interface Backend { name; auth; repos: { users, games, layouts, layoutImages, characters, portraits, characterNotes, players, adventures, campaigns, sessions, … }; batch(ops) }
 ```
 
 `src/data/index.ts` carga el adaptador según `src/config.ts` (variables `VITE_*`). Adaptadores:
@@ -70,12 +70,14 @@ GestorPartidasRol/
 │   ├── main.tsx              arranque
 │   ├── config.ts             configuración (adaptador de datos, Firebase…)
 │   ├── app/                  marco de la app: rutas (#), menú, sesión, avisos
-│   ├── domain/               tipos y lógica pura (sin Preact ni Firebase)
+│   ├── domain/               tipos y lógica pura (sin Preact ni Firebase): fichas, campos,
+│   │                         time.ts (fechas, horas y formatos) y campaigns.ts (sesiones, progreso, asistencia)
 │   ├── data/                 interfaces + adapters/firebase (+ pocketbase en el futuro)
 │   ├── features/             una carpeta por pantalla/área:
 │   │   ├── games/  layouts/ (editor)  styles/ (estilo de texto)  characters/
 │   │   ├── groups/  players/  users/  settings/  home/
-│   │   └── (próximas) adventures/  campaigns/  sessions/  stats/
+│   │   ├── adventures/ (aventuras de un juego)  campaigns/ (partidas, sesiones, asistencia)
+│   │   └── (próxima) stats/
 │   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, PDF e imagen)
 │   ├── ui/                   componentes comunes y estilos (variables de diseño en `theme.css`)
 │   └── lib/                  utilidades del navegador (compresión de imágenes)

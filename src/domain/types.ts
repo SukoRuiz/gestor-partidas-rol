@@ -199,6 +199,86 @@ export interface Group extends Meta {
   playerIds: string[];
 }
 
+/* ---------- aventuras, partidas y sesiones ---------- */
+
+/** adventures/{id}: una aventura de un juego. */
+export interface Adventure extends Meta {
+  gameId: string;
+  name: string;
+  /** Id de config/lists.adventureDurations. */
+  duration: string;
+  /** Id de config/lists.adventureOrigins. */
+  origin: string;
+  /** Libro, editorial, autor o enlace. */
+  source: string;
+  description: string;
+  notes: string;
+}
+
+export type CampaignStatus = 'active' | 'paused' | 'finished';
+
+export interface CampaignMember {
+  playerId: string;
+  /** Su personaje en la partida (del mismo juego); vacío si aún no tiene. */
+  characterId?: string;
+}
+
+/** campaigns/{id}: una partida = una aventura jugada por un grupo. */
+export interface Campaign extends Meta {
+  name: string;
+  gameId: string;
+  adventureId: string;
+  groupId: string;
+  /** Jugador que dirige. */
+  masterId: string;
+  members: CampaignMember[];
+  /** Copia de los playerId de members (permisos y consultas; la mantiene la app). */
+  memberIds: string[];
+  /** Layout de las fichas; vacío = el del juego por defecto. */
+  layoutId?: string;
+  status: CampaignStatus;
+  description: string;
+  /** Fechas ISO (AAAA-MM-DD) o vacío. */
+  startDate: string;
+  endDate: string;
+  /** Días entre sesiones previstos (0 = irregular). */
+  frequencyDays: number;
+  /** Duración prevista de cada sesión, en horas. */
+  plannedSessionHours?: number;
+  /** Horas de juego totales previstas para toda la partida. */
+  targetHours?: number;
+  /** Hora habitual de inicio ("HH:MM") o vacío. */
+  defaultStartTime: string;
+}
+
+export type SessionStatus = 'played' | 'planned' | 'cancelled';
+
+export interface Attendance {
+  present: boolean;
+  characterId?: string;
+}
+
+/** sessions/{id}: un día de juego de una partida. */
+export interface Session extends Meta {
+  campaignId: string;
+  /** Jugadores de la partida + los de la asistencia (permisos; la mantiene la app). */
+  memberIds: string[];
+  date: string;
+  status: SessionStatus;
+  title: string;
+  /** Horas "HH:MM" o vacío. */
+  plannedStart: string;
+  plannedEnd: string;
+  actualStart: string;
+  actualEnd: string;
+  breakMinutes?: number;
+  /** Duración real escrita a mano (solo si no hay horario real). */
+  realHours?: number;
+  /** Quién estaba convocado ({ jugador: { vino, con qué personaje } }). */
+  attendance: Record<string, Attendance>;
+  notes: string;
+}
+
 /* ---------- listas editables ---------- */
 
 export interface ListOption {

@@ -7,8 +7,8 @@
 | **2 · Infraestructura** | Repo GitHub ✅, publicación automática ✅, proyecto Firebase ✅, reglas de Firestore con pruebas y publicadas ✅, primer admin ✅ | ✅ hecho |
 | **3 · Núcleo** | Capa de datos (Firebase), login y usuarios/roles, marco de la app (menú, rutas), juegos con editor de campos, jugadores, grupos, listas editables. Pruebas: lógica, reglas y recorrido completo con emuladores | ✅ hecho |
 | **4 · Fichas y layouts** | Visor/edición de fichas, editor de layouts (zonas no imprimibles, estilos de Markdown con vista previa), impresión / PDF / imagen, notas solo master, estado de la ficha. Pruebas: también la vista de jugador con las reglas reales | ✅ hecho |
-| **5 · Aventuras, partidas y sesiones** | Con juego, aventura, grupo, master y jugadores de otros grupos; avance y ritmo; layout de la partida e impresión de todas sus fichas | ⏳ siguiente |
-| **6 · Estadísticas** | Dashboards: general, por juego, aventura, grupo, master, partida y jugador | |
+| **5 · Aventuras, partidas y sesiones** | Aventuras en cada juego; partidas con juego, aventura, grupo (o sin grupo), master y jugadores de otros grupos; sesiones con horario previsto y real, pausas y asistencia; avance y ritmo (plan, estimación de fin, retraso); layout de la partida e impresión / PDF de todas sus fichas; próximas sesiones en el inicio; partidas en la página de cada jugador y grupo | ✅ hecho |
+| **6 · Estadísticas** | Dashboards: general, por juego, aventura, grupo, master, partida y jugador | ⏳ siguiente |
 | **7 · Migración y puesta en marcha** | Migrar los datos reales, comprobar, publicar, archivar el proyecto anterior | |
 | **8 · Vista de jugador** | Interfaz del rol jugador (las reglas ya existen desde la fase 3) | |
 | **9 · Nuevos juegos** | Cthulhu y otros: campos y layouts a partir de imágenes de sus fichas | |

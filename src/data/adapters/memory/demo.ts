@@ -1,6 +1,7 @@
 /* Datos de ejemplo del backend en memoria. Ficticios: no usar nombres ni correos reales. */
 import { newField, playerEditableKeys } from '@/domain/fields';
-import type { FieldDef, Layout, Zone } from '@/domain/types';
+import type { FieldDef, Layout, Session, Zone } from '@/domain/types';
+import { addDays, today } from '@/domain/time';
 
 export function demoData(): Record<string, Record<string, Record<string, unknown>>> {
   const fields: FieldDef[] = [];
@@ -48,7 +49,44 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
     }],
   };
 
+  // partidas y sesiones, con fechas relativas a hoy (siempre hay una próxima sesión)
+  const now = today();
+  const att = (p1: boolean, p2: boolean) => ({ 'demo-p1': { present: p1, characterId: 'demo-c1' }, 'demo-p2': { present: p2, characterId: 'demo-c3' } });
+  const ses = (campaignId: string, days: number, extra: Partial<Session> = {}): Session => ({
+    campaignId, memberIds: campaignId === 'demo-cp1' ? ['demo-p1', 'demo-p2'] : ['demo-p3'], date: addDays(now, days), status: 'played', title: '',
+    plannedStart: '18:00', plannedEnd: '22:00', actualStart: '18:15', actualEnd: '22:30', breakMinutes: 20,
+    attendance: campaignId === 'demo-cp1' ? att(true, true) : { 'demo-p3': { present: true } }, notes: '', ...extra,
+  });
+  const sessions: Record<string, Session> = {
+    'demo-s1': ses('demo-cp1', -56, { title: 'La llegada al pueblo' }),
+    'demo-s2': ses('demo-cp1', -49, { title: 'El mapa falso', actualEnd: '23:10' }),
+    'demo-s3': ses('demo-cp1', -42, { status: 'cancelled', actualStart: '', actualEnd: '', breakMinutes: undefined }),
+    'demo-s4': ses('demo-cp1', -35, { title: 'Bajo la cripta', attendance: att(true, false) }),
+    'demo-s5': ses('demo-cp1', -21, { title: 'Muerte de Cael', actualEnd: '21:40' }),
+    'demo-s6': ses('demo-cp1', -7, { title: 'El guardián', actualStart: '', actualEnd: '', breakMinutes: undefined, realHours: 3.5, attendance: att(true, false) }),
+    'demo-s7': ses('demo-cp1', 3, { status: 'planned', actualStart: '', actualEnd: '', breakMinutes: undefined }),
+    'demo-s8': ses('demo-cp2', -120, { title: 'Una noche en el faro', plannedEnd: '23:00', actualEnd: '23:45' }),
+  };
+
   return {
+    adventures: {
+      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', description: 'Una cripta bajo un pueblo costero.', notes: '' },
+      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', description: '', notes: '' },
+    },
+    campaigns: {
+      'demo-cp1': {
+        name: 'La Cripta Hundida', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
+        members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c3' }], memberIds: ['demo-p1', 'demo-p2'],
+        layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.', startDate: addDays(now, -56), endDate: '',
+        frequencyDays: 7, plannedSessionHours: 4, targetHours: 40, defaultStartTime: '18:00',
+      },
+      'demo-cp2': {
+        name: 'El Faro', gameId: 'demo-g1', adventureId: 'demo-a2', groupId: 'demo-k2', masterId: 'demo-p2',
+        members: [{ playerId: 'demo-p3' }], memberIds: ['demo-p3'], status: 'finished', description: '', startDate: addDays(now, -120),
+        endDate: addDays(now, -120), frequencyDays: 0, plannedSessionHours: 5, defaultStartTime: '18:00',
+      },
+    },
+    sessions: sessions as unknown as Record<string, Record<string, unknown>>,
     games: {
       'demo-g1': {
         name: 'Juego de ejemplo', shortName: 'Ejemplo', description: 'Un juego inventado para probar la app.',

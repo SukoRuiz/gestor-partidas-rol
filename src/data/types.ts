@@ -5,7 +5,8 @@
  * Ver docs/05-arquitectura.md.
  */
 import type {
-  AppUser, Character, CharacterNotes, Game, Group, Layout, LayoutImage, ListsConfig, Meta, Player, PlayerNotes, Portrait, WithId,
+  Adventure, AppUser, Campaign, Character, CharacterNotes, Game, Group, Layout, LayoutImage, ListsConfig, Meta, Player, PlayerNotes,
+  Portrait, Session, WithId,
 } from '@/domain/types';
 
 export type Unsubscribe = () => void;
@@ -56,9 +57,13 @@ export interface Collections {
   characters: Character;
   portraits: Portrait;
   characterNotes: CharacterNotes;
+  adventures: Adventure;
+  campaigns: Campaign;
+  sessions: Session;
 }
 export const COLLECTIONS: CollectionName[] = [
   'users', 'games', 'players', 'playerNotes', 'groups', 'config', 'layouts', 'layoutImages', 'characters', 'portraits', 'characterNotes',
+  'adventures', 'campaigns', 'sessions',
 ];
 export type CollectionName = keyof Collections;
 

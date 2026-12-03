@@ -1,6 +1,6 @@
 /* Ajustes: listas editables (duración y origen de las aventuras). */
 import { useState } from 'preact/hooks';
-import { db, lists, loaded } from '@/app/state';
+import { adventures, db, lists, loaded } from '@/app/state';
 import type { ListName, ListOption } from '@/domain/types';
 import { LIST_LABELS, addOption, moveOption, renameOption } from '@/domain/lists';
 import { Icon } from '@/ui/Icon';
@@ -27,7 +27,15 @@ function ListEditor({ name }: { name: ListName }) {
   const [label, setLabel] = useState('');
   const save = (next: ListOption[]) => run(() => db().repos.config.update('lists', { [name]: next }));
   const remove = async (o: ListOption) => {
-    // TODO fase 5: impedir borrar una opción que usen las aventuras (por ahora aún no hay aventuras)
+    const field = name === 'adventureDurations' ? 'duration' : 'origin';
+    const using = adventures.value.filter(a => a[field] === o.id);
+    if (using.length) {
+      await confirmDialog({
+        title: 'No se puede quitar', confirm: 'Entendido',
+        message: `La ${using.length === 1 ? 'usa la aventura' : `usan ${using.length} aventuras:`} ${using.slice(0, 5).map(a => `«${a.name}»`).join(', ')}${using.length > 5 ? '…' : ''}. Cámbiales antes la opción, o renómbrala.`,
+      });
+      return;
+    }
     const ok = await confirmDialog({ title: `¿Quitar «${o.label}»?`, confirm: 'Quitar', danger: true });
     if (ok) void save(items.filter(x => x.id !== o.id));
   };

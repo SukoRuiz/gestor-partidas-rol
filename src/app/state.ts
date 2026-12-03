@@ -3,7 +3,7 @@
  * Al entrar con Google se busca users/{correo}. Sin documento (o inactivo) → "sin acceso".
  * Con acceso, se escuchan las colecciones pequeñas que usa toda la app; lo demás se carga en cada pantalla. */
 import { batch, computed, signal } from '@preact/signals';
-import type { AppUser, Character, Game, Group, Layout, ListsConfig, Player, WithId } from '@/domain/types';
+import type { Adventure, AppUser, Campaign, Character, Game, Group, Layout, ListsConfig, Player, Session, WithId } from '@/domain/types';
 import { DEFAULT_LISTS } from '@/domain/lists';
 import { byName } from '@/domain/text';
 import { loadBackend, type AuthUser, type Backend, type Unsubscribe } from '@/data';
@@ -35,6 +35,10 @@ export const lists = signal<ListsConfig>({ ...DEFAULT_LISTS });
 export const layouts = signal<WithId<Layout>[]>([]);
 /** Fichas: todas para admin y master; las suyas para un jugador. */
 export const characters = signal<WithId<Character>[]>([]);
+export const adventures = signal<WithId<Adventure>[]>([]);
+/** Partidas y sesiones: todas para admin y master; las suyas para un jugador. */
+export const campaigns = signal<WithId<Campaign>[]>([]);
+export const sessions = signal<WithId<Session>[]>([]);
 /** Colecciones que ya han llegado al menos una vez. */
 export const loaded = signal<Record<string, boolean>>({});
 
@@ -45,6 +49,9 @@ export const playerName = (id: string) => playerById(id)?.name ?? 'Jugador desco
 export const layoutById = (id: string) => layouts.value.find(l => l.id === id) ?? null;
 export const layoutsOf = (gameId: string) => layouts.value.filter(l => l.gameId === gameId);
 export const characterById = (id: string) => characters.value.find(c => c.id === id) ?? null;
+export const adventureById = (id: string) => adventures.value.find(a => a.id === id) ?? null;
+export const campaignById = (id: string) => campaigns.value.find(c => c.id === id) ?? null;
+export const sessionsOf = (campaignId: string) => sessions.value.filter(s => s.campaignId === campaignId);
 
 const markLoaded = (k: string) => { if (!loaded.value[k]) loaded.value = { ...loaded.value, [k]: true }; };
 
@@ -58,6 +65,7 @@ function stopData() {
   syncedRole = null;
   batch(() => {
     games.value = []; players.value = []; groups.value = []; users.value = []; layouts.value = []; characters.value = [];
+    adventures.value = []; campaigns.value = []; sessions.value = [];
     lists.value = { ...DEFAULT_LISTS }; loaded.value = {};
   });
 }
@@ -93,6 +101,23 @@ function startData(u: WithId<AppUser>) {
     else markLoaded('characters');
   } else {
     dataSubs.push(r.characters.watch(onChars, onDataError('las fichas')));
+  }
+  dataSubs.push(r.adventures.watch(l => { adventures.value = l.sort(byName); markLoaded('adventures'); }, onDataError('las aventuras')));
+  const onCampaigns = (l: WithId<Campaign>[]) => { campaigns.value = l.sort(byName); markLoaded('campaigns'); };
+  const onSessions = (l: WithId<Session>[]) => { sessions.value = l; markLoaded('sessions'); };
+  if (u.role === 'player') {
+    if (u.playerId) {
+      const mine = { field: 'memberIds', op: 'array-contains' as const, value: u.playerId };
+      dataSubs.push(
+        r.campaigns.watch(onCampaigns, onDataError('tus partidas'), mine),
+        r.sessions.watch(onSessions, onDataError('tus sesiones'), mine),
+      );
+    } else { markLoaded('campaigns'); markLoaded('sessions'); }
+  } else {
+    dataSubs.push(
+      r.campaigns.watch(onCampaigns, onDataError('las partidas')),
+      r.sessions.watch(onSessions, onDataError('las sesiones')),
+    );
   }
   if (u.role === 'admin') {
     dataSubs.push(r.users.watch(l => {

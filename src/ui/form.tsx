@@ -111,3 +111,35 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (v: 
     </div>
   );
 }
+
+/** Fecha (AAAA-MM-DD) u hora (HH:MM) con el selector del navegador; guarda al cambiar. */
+export function DateTimeInput({ type, value, onCommit, ariaLabel, class: cls, disabled }: {
+  type: 'date' | 'time'; value: string; onCommit: (v: string) => void; ariaLabel?: string; class?: string; disabled?: boolean;
+}) {
+  return (
+    <input type={type} class={`input ${cls ?? ''}`} value={value} aria-label={ariaLabel} disabled={disabled}
+      onChange={e => { const v = valueOf(e); if (v !== value) onCommit(v); }} />
+  );
+}
+
+/** Número (admite coma decimal). Guarda al salir; vacío = sin valor. */
+export function NumberInput({ value, onCommit, placeholder, ariaLabel, class: cls }: {
+  value: number | undefined; onCommit: (v: number | undefined) => void; placeholder?: string; ariaLabel?: string; class?: string;
+}) {
+  const shown = value == null ? '' : String(value);
+  const [draft, setDraft] = useState(shown);
+  const editing = useRef(false);
+  useEffect(() => { if (!editing.current) setDraft(shown); }, [shown]);
+  const commit = () => {
+    editing.current = false;
+    const t = draft.trim().replace(',', '.');
+    const n = t === '' ? undefined : Number(t);
+    if (n !== undefined && !Number.isFinite(n)) { setDraft(shown); return; }
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <input class={`input ${cls ?? ''}`} type="text" inputMode="decimal" value={draft} placeholder={placeholder} aria-label={ariaLabel}
+      onFocus={() => { editing.current = true; }} onInput={e => setDraft(valueOf(e))} onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
+  );
+}

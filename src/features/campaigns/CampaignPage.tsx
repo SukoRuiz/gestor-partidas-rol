@@ -1,0 +1,418 @@
+/* Una partida: resumen y avance, sesiones, jugadores con su ficha y datos de la partida. */
+import { useState } from 'preact/hooks';
+import type { Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
+import {
+  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignStatusLabel, frequencyLabel, numberSessions, plannedMin,
+  progress, realMin, sessionStatusLabel, suggestCharacter, type Progress,
+} from '@/domain/campaigns';
+import { dayDiff, fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, fmtSigned, plural, today } from '@/domain/time';
+import { characterLabel, newCharacter, statusLabel } from '@/domain/characters';
+import { byName } from '@/domain/text';
+import {
+  adventureById, adventures, campaignById, characterById, characters, db, gameById, groupById, groups, isStaff, layoutsOf, lists, loaded,
+  playerName, players, sessionsOf,
+} from '@/app/state';
+import { href, navigate, route } from '@/app/router';
+import type { Data } from '@/data';
+import { Icon } from '@/ui/Icon';
+import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Tabs } from '@/ui/Tabs';
+import { DateTimeInput, Field, NumberInput, TextInput } from '@/ui/form';
+import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
+import { exportPdf, layoutFor, printSheets, type PrintItem } from '@/sheet/print';
+import { optionLabel } from '@/features/adventures/AdventuresTab';
+import { SessionDialog } from './SessionDialog';
+import { deleteCampaign, saveMembers } from './ops';
+
+const TABS = [
+  { id: '', label: 'Sesiones' },
+  { id: 'jugadores', label: 'Jugadores y fichas' },
+  { id: 'datos', label: 'Datos de la partida' },
+];
+
+export function CampaignPage({ id }: { id: string }) {
+  const [editing, setEditing] = useState<WithId<Session> | 'new' | null>(null);
+  const [busy, setBusy] = useState('');
+  if (!loaded.value.campaigns || !loaded.value.sessions || !loaded.value.games || !loaded.value.adventures) return <Loading />;
+  const c = campaignById(id);
+  if (!c) return <div class="panel"><Empty icon="campaigns" title="Esta partida no existe o no tienes acceso"><a href={href('partidas')}>Volver a las partidas</a></Empty></div>;
+  const staff = isStaff.value;
+  const g = gameById(c.gameId);
+  const adv = adventureById(c.adventureId);
+  const group = groupById(c.groupId);
+  const ss = sessionsOf(c.id);
+  const pr = progress(c, ss);
+  const tab = route.value.rest[0] ?? '';
+  const l = lists.value;
+
+  // fichas de la partida, para imprimir todas a la vez
+  const items = (): PrintItem[] => {
+    if (!g) return [];
+    const layout = layoutFor(g, layoutsOf(g.id), c.layoutId);
+    if (!layout) return [];
+    return c.members.flatMap(m => {
+      const ch = m.characterId ? characterById(m.characterId) : null;
+      return ch ? [{ character: ch, game: g, layout }] : [];
+    });
+  };
+  const printAll = async (what: 'print' | 'pdf') => {
+    const its = items();
+    if (!its.length) {
+      toast(g && !layoutFor(g, layoutsOf(g.id), c.layoutId) ? 'El juego aún no tiene layout para dibujar las fichas.' : 'Ningún jugador tiene ficha en esta partida.', 'error');
+      return;
+    }
+    setBusy('Preparando…');
+    try {
+      if (what === 'print') await printSheets(its);
+      else await exportPdf(its, (n, t) => setBusy(`Página ${n} de ${t}…`));
+    } catch (e) {
+      toast(`No se ha podido ${what === 'print' ? 'imprimir' : 'exportar'}: ${errorText(e)}`, 'error');
+    } finally { setBusy(''); }
+  };
+
+  const remove = async () => {
+    const ok = await confirmDialog({
+      title: `¿Borrar la partida «${c.name}»?`,
+      message: `Se borra la partida${ss.length ? ` y sus ${ss.length} sesiones` : ''}. Las fichas, los jugadores y la aventura no se borran. No se puede deshacer.\nSi ya no se juega, mejor cambia su estado a «Terminada».`,
+      confirm: 'Borrar partida', danger: true,
+    });
+    if (ok && await done(() => deleteCampaign(c), 'Partida borrada')) navigate('partidas');
+  };
+
+  const tone = CAMPAIGN_STATUS.find(s => s.id === c.status)?.tone;
+  const when = [c.frequencyDays ? frequencyLabel(c.frequencyDays).toLowerCase() : '', c.defaultStartTime ? `a las ${c.defaultStartTime}` : ''].filter(Boolean).join(', ');
+  return (
+    <>
+      <PageHeader back={href('partidas')} title={c.name}
+        chips={<>
+          {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
+          <Chip tone={tone}>{campaignStatusLabel(c.status)}</Chip>
+          {adv?.duration && <Chip>{optionLabel(l.adventureDurations, adv.duration)}</Chip>}
+          {adv?.origin && <Chip tone="muted">{optionLabel(l.adventureOrigins, adv.origin)}</Chip>}
+        </>}
+        sub={<>
+          {adv && adv.name !== c.name && <>Aventura <b>{adv.name}</b> · </>}
+          {group ? <>Grupo <a href={href('grupos', group.id)}><b>{group.name}</b></a> · </> : null}
+          Master <a href={href('jugadores', c.masterId)}><b>{playerName(c.masterId)}</b></a>
+          {when && <> · {when}</>}
+        </>}
+        actions={<>
+          <button class="btn" disabled={!!busy} onClick={() => printAll('print')} title="Imprimir las fichas de todos los jugadores"><Icon name="print" size={16} />Fichas</button>
+          <button class="btn" disabled={!!busy} onClick={() => printAll('pdf')} title="Descargar las fichas de todos los jugadores en un PDF"><Icon name="download" size={16} />PDF</button>
+          {staff && <button class="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" />Nueva sesión</button>}
+          {staff && <IconButton icon="trash" label="Borrar partida" danger onClick={remove} />}
+        </>} />
+      {busy && <div class="loading"><span class="spinner" />{busy}</div>}
+
+      <div class="grid">
+        <ProgressPanel c={c} pr={pr} />
+        <div class="panel kpi c3">
+          <small>Sesiones</small>
+          <b>{pr.sum.played}</b>
+          <span class="muted">{[pr.sum.avgReal != null && `media ${fmtDuration(pr.sum.avgReal)}`, pr.sum.cancelled && plural(pr.sum.cancelled, 'cancelada', 'canceladas')].filter(Boolean).join(' · ') || 'jugadas'}</span>
+        </div>
+        <div class="panel kpi c3">
+          <small>Asistencia</small>
+          <b>{fmtPct(pr.sum.attendance)}</b>
+          <span class="muted">{pr.sum.convocations ? `${pr.sum.presences} de ${pr.sum.convocations}` : 'sin datos'}</span>
+        </div>
+      </div>
+
+      <Tabs label="Apartados de la partida">
+        {TABS.map(t => (
+          <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('partidas', c.id, t.id || undefined)}>
+            {t.label}
+            {t.id === '' && ss.length > 0 && <span class="soon-tag">{ss.length}</span>}
+            {t.id === 'jugadores' && <span class="soon-tag">{c.members.length}</span>}
+          </a>
+        ))}
+      </Tabs>
+
+      {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => setEditing(s)} />}
+      {tab === 'jugadores' && <MembersTab c={c} />}
+      {tab === 'datos' && <DataTab c={c} />}
+
+      {editing && <SessionDialog c={c} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+/* ---------- avance ---------- */
+
+function ProgressPanel({ c, pr }: { c: WithId<Campaign>; pr: Progress }) {
+  const s = pr.sum;
+  if (pr.target == null) {
+    return (
+      <div class="panel kpi c6">
+        <small>Horas jugadas</small>
+        <b>{fmtHours(s.withReal ? s.real : null)}</b>
+        <span class="muted small">
+          Pon las <a href={href('partidas', c.id, 'datos')}>horas totales previstas</a> para ver el avance frente a lo previsto y cuándo terminaría al ritmo actual.
+        </span>
+      </div>
+    );
+  }
+  const mark = pr.expectedNow != null ? pr.expectedNow / pr.target : null;
+  const weeks = (d: number) => plural(Math.round(Math.abs(d) / 7), 'semana', 'semanas');
+  const delay = pr.delayDays == null ? null : Math.abs(pr.delayDays) < 4 ? <span class="ok">según lo previsto</span>
+    : pr.delayDays > 0 ? <span class="bad">{weeks(pr.delayDays)} más tarde de lo previsto</span>
+      : <span class="ok">{weeks(pr.delayDays)} antes de lo previsto</span>;
+  return (
+    <div class="panel kpi c6">
+      <small>Avance hacia el objetivo</small>
+      <b>{fmtHours(pr.real)} <span class="muted kpi-of">de {fmtHours(pr.target)}</span></b>
+      <div class="prog prog-mark" title={`${fmtPct(pr.pct)} del objetivo`}>
+        <i style={{ width: `${Math.min(1, pr.pct ?? 0) * 100}%` }} />
+        {mark != null && <span class="prog-tick" style={{ left: `${Math.min(1, Math.max(0, mark)) * 100}%` }} title="Lo previsto a día de hoy" />}
+      </div>
+      <span class="muted small" style={{ marginTop: '6px' }}>
+        {pr.done ? <>Objetivo cumplido{pr.estEnd ? ` el ${fmtDate(pr.estEnd)}` : ''}</> : <>
+          {fmtPct(pr.pct)} · faltan {fmtHours(pr.remaining)}
+          {pr.sessionsLeft != null && <> (unas {plural(pr.sessionsLeft, 'sesión', 'sesiones')})</>}
+          {pr.estEnd && <> · al ritmo actual acaba el <b class="text">{fmtDate(pr.estEnd)}</b></>}
+          {delay && <> ({delay})</>}
+        </>}
+      </span>
+      <span class="muted small">
+        {[
+          pr.plannedSessions && `Plan: ${plural(pr.plannedSessions, 'sesión', 'sesiones')} de ${fmtNum(c.plannedSessionHours)} h${pr.plannedEnd ? `, fin ${fmtDate(pr.plannedEnd)}` : ''}`,
+          pr.vsPlan != null && (pr.vsPlan >= 0 ? `${fmtHours(pr.vsPlan)} por delante del plan` : `${fmtHours(-pr.vsPlan)} por detrás del plan`),
+          s.avgInterval != null && `una sesión cada ${fmtNum(s.avgInterval)} días`,
+          pr.perMonth != null && `${fmtHours(pr.perMonth)} al mes`,
+        ].filter(Boolean).join(' · ')}
+      </span>
+    </div>
+  );
+}
+
+/* ---------- sesiones ---------- */
+
+function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: WithId<Session>[]; onOpen: (s: WithId<Session>) => void }) {
+  const nums = numberSessions(sessions);
+  const list = [...sessions].sort(bySessionDate).reverse();
+  const now = today();
+  return (
+    <div class="grid">
+      <section class="panel c8 table-panel">
+        {list.length === 0 ? (
+          <Empty icon="campaigns" title="Aún no hay sesiones">{isStaff.value ? 'Registra la primera con «Nueva sesión».' : ''}</Empty>
+        ) : (
+          <div class="table-wrap">
+            <table class="table sessions">
+              <thead><tr><th>Nº</th><th>Fecha</th><th>Sesión</th><th class="num hide-sm">Previstas</th><th class="num">Reales</th><th class="num hide-sm">Desv.</th><th class="num">Asist.</th></tr></thead>
+              <tbody>
+                {list.map(s => {
+                  const p = plannedMin(s, c), r = realMin(s), att = attendanceList(s);
+                  const played = s.status === 'played';
+                  return (
+                    <tr key={s.id} class={`click st-${s.status}`} tabIndex={0} onClick={() => isStaff.value && onOpen(s)}
+                      onKeyDown={e => { if (e.key === 'Enter' && isStaff.value) onOpen(s); }}>
+                      <td class="muted">{nums.get(s.id) ?? '—'}</td>
+                      <td class="nowrap">{fmtDay(s.date, now)}{s.status === 'planned' && s.plannedStart ? ` · ${s.plannedStart}` : ''}</td>
+                      <td>
+                        {s.title ? <b>{s.title}</b> : <span class="muted">{played ? 'Sin título' : ''}</span>}
+                        {!played && <> <Chip tone={s.status === 'cancelled' ? 'danger' : undefined}>{sessionStatusLabel(s.status)}</Chip></>}
+                      </td>
+                      <td class="num hide-sm">{fmtDuration(p)}</td>
+                      <td class="num">{played ? fmtDuration(r) : '—'}</td>
+                      <td class={`num hide-sm ${played && p != null && r != null ? (r >= p ? 'ok' : 'bad') : ''}`}>{played && p != null && r != null ? fmtSigned(r - p) : '—'}</td>
+                      <td class="num">{att.length ? `${att.filter(a => a.present).length}/${att.length}` : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section class="panel c4">
+        <h2><Icon name="players" />En la mesa</h2>
+        {c.members.length === 0 && <p class="muted">Sin jugadores. Añádelos en <a href={href('partidas', c.id, 'jugadores')}>Jugadores y fichas</a>.</p>}
+        <div class="items items-one">
+          {c.members.map(m => {
+            const ch = m.characterId ? characterById(m.characterId) : null;
+            return (
+              <a key={m.playerId} class="item" href={ch ? href('fichas', ch.id) : href('jugadores', m.playerId)}>
+                <Avatar name={ch ? characterLabel(ch) : playerName(m.playerId)} color={ch && ch.status !== 'active' ? '#3a2430' : 'var(--c-wood)'} />
+                <span class="item-text">
+                  <b>{ch ? characterLabel(ch) : <span class="muted">Sin ficha</span>}</b>
+                  <span>{[playerName(m.playerId), ch && ch.status !== 'active' ? statusLabel(ch.status) : '', c.groupId && !groupById(c.groupId)?.playerIds.includes(m.playerId) ? 'de fuera del grupo' : ''].filter(Boolean).join(' · ')}</span>
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ---------- jugadores y fichas ---------- */
+
+const NEW_CHAR = '__new__';
+
+function MembersTab({ c }: { c: WithId<Campaign> }) {
+  const staff = isStaff.value;
+  const g = gameById(c.gameId);
+  const group = groupById(c.groupId);
+  const used = new Set(c.members.map(m => m.playerId));
+  const free = players.value.filter(p => p.active && !used.has(p.id)).sort(byName);
+  const fromGroup = free.filter(p => group?.playerIds.includes(p.id));
+  const fromOthers = free.filter(p => !group?.playerIds.includes(p.id));
+  const save = (members: CampaignMember[]) => run(() => saveMembers(c, members));
+
+  const setChar = async (i: number, v: string) => {
+    const m = c.members[i]!;
+    let characterId = v || undefined;
+    if (v === NEW_CHAR) {
+      if (!g) return;
+      const id = await run(() => db().repos.characters.create(newCharacter(g, `Personaje de ${playerName(m.playerId)}`, m.playerId)), 'Ficha creada');
+      if (!id) return;
+      characterId = id;
+    }
+    await save(c.members.map((x, j) => (j === i ? { playerId: x.playerId, characterId } : x)));
+  };
+  const add = (pid: string) => {
+    const ch = suggestCharacter(pid, c.gameId, characters.value);
+    const members = [...c.members, ch ? { playerId: pid, characterId: ch } : { playerId: pid }]
+      .sort((a, b) => playerName(a.playerId).localeCompare(playerName(b.playerId), 'es'));
+    void save(members);
+  };
+  const removeMember = async (i: number) => {
+    const m = c.members[i]!;
+    const ok = await confirmDialog({
+      title: `¿Quitar a ${playerName(m.playerId)} de la partida?`,
+      message: 'Sus sesiones ya jugadas no cambian (siguen contando en su asistencia). Su ficha no se borra.',
+      confirm: 'Quitar',
+    });
+    if (ok) await save(c.members.filter((_, j) => j !== i));
+  };
+
+  return (
+    <section class="panel">
+      {c.members.length === 0 && <p class="muted">Todavía no hay jugadores en esta partida.</p>}
+      <div class="members">
+        {c.members.map((m, i) => {
+          const mine = characters.value.filter(ch => ch.playerId === m.playerId && ch.gameId === c.gameId);
+          const cur = m.characterId ? characterById(m.characterId) : null;
+          const outside = c.groupId && !group?.playerIds.includes(m.playerId);
+          return (
+            <div key={m.playerId} class="member-row">
+              <Avatar name={playerName(m.playerId)} />
+              <a class="grow member-name" href={href('jugadores', m.playerId)}>
+                <b>{playerName(m.playerId)}</b>
+                {outside && <span class="muted small"> · de fuera del grupo</span>}
+              </a>
+              {staff ? (
+                <select class="input input-sm member-char" aria-label={`Personaje de ${playerName(m.playerId)}`} value={m.characterId ?? ''}
+                  onChange={e => void setChar(i, (e.currentTarget as HTMLSelectElement).value)}>
+                  <option value="">— sin ficha —</option>
+                  {mine.map(ch => <option key={ch.id} value={ch.id}>{characterLabel(ch)}{ch.status !== 'active' ? ` (${statusLabel(ch.status).toLowerCase()})` : ''}</option>)}
+                  {m.characterId && !mine.some(ch => ch.id === m.characterId) && <option value={m.characterId}>{cur ? characterLabel(cur) : '(ficha borrada)'}</option>}
+                  {g && <option value={NEW_CHAR}>+ Nueva ficha…</option>}
+                </select>
+              ) : <span>{cur ? characterLabel(cur) : <span class="muted">Sin ficha</span>}</span>}
+              {cur ? <a class="icon-btn" href={href('fichas', cur.id)} title="Abrir la ficha" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a> : <span class="icon-btn" />}
+              {staff && <IconButton icon="close" label={`Quitar a ${playerName(m.playerId)} de la partida`} onClick={() => void removeMember(i)} />}
+            </div>
+          );
+        })}
+      </div>
+      {staff && (
+        <select class="input" style={{ marginTop: 'var(--sp-4)', maxWidth: '360px' }} value="" disabled={!free.length} aria-label="Añadir jugador a la partida"
+          onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) add(v); }}>
+          <option value="">{free.length ? 'Añadir jugador…' : 'No hay más jugadores activos'}</option>
+          {fromGroup.length > 0 && <optgroup label={`Del grupo ${group?.name ?? ''}`}>{fromGroup.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+          {fromOthers.length > 0 && <optgroup label={group ? 'De otros grupos' : 'Jugadores'}>{fromOthers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+        </select>
+      )}
+      <p class="muted small" style={{ marginTop: 'var(--sp-3)' }}>
+        Las fichas se ven e imprimen con el layout de la partida (en «Datos de la partida»); los botones «Fichas» y «PDF» de arriba sacan las de todos.
+      </p>
+    </section>
+  );
+}
+
+/* ---------- datos de la partida ---------- */
+
+function DataTab({ c }: { c: WithId<Campaign> }) {
+  if (!isStaff.value) return <ReadOnlyData c={c} />;
+  const g = gameById(c.gameId);
+  const save = (patch: Partial<Data<Campaign>>) => run(() => db().repos.campaigns.update(c.id, patch));
+  const gameAdvs = adventures.value.filter(a => a.gameId === c.gameId);
+  const gl = layoutsOf(c.gameId).filter(l => l.pages.length);
+  const defaultLayout = g ? layoutFor(g, gl) : null;
+  return (
+    <section class="panel">
+      <div class="form">
+        <Field label="Nombre"><TextInput value={c.name} required onCommit={v => save({ name: v })} /></Field>
+        <Field label="Estado">
+          <select class="input" value={c.status} onChange={e => void save({ status: (e.currentTarget as HTMLSelectElement).value as CampaignStatus })}>
+            {CAMPAIGN_STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Juego" hint="No se puede cambiar: las fichas y la aventura son de este juego">
+          <input class="input" value={g?.name ?? ''} disabled />
+        </Field>
+        <Field label="Aventura" hint={g ? undefined : ''}>
+          <select class="input" value={c.adventureId} onChange={e => void save({ adventureId: (e.currentTarget as HTMLSelectElement).value })}>
+            {!gameAdvs.some(a => a.id === c.adventureId) && <option value={c.adventureId}>(aventura borrada)</option>}
+            {gameAdvs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Grupo">
+          <select class="input" value={c.groupId} onChange={e => void save({ groupId: (e.currentTarget as HTMLSelectElement).value })}>
+            <option value="">Sin grupo</option>
+            {groups.value.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Master">
+          <select class="input" value={c.masterId} onChange={e => void save({ masterId: (e.currentTarget as HTMLSelectElement).value })}>
+            {players.value.filter(p => p.active || p.id === c.masterId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Layout de las fichas" hint="Con el que se ven e imprimen las fichas de la partida">
+          <select class="input" value={c.layoutId ?? ''} onChange={e => void save({ layoutId: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+            <option value="">{defaultLayout ? `El del juego (${defaultLayout.name})` : 'El del juego'}</option>
+            {gl.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Descripción" wide>
+          <TextInput multiline rows={2} value={c.description} placeholder="Ambientación, gancho, lo que haga falta recordar…" onCommit={v => save({ description: v })} />
+        </Field>
+      </div>
+      <h3 class="subhead">Calendario y horas</h3>
+      <div class="form">
+        <Field label="Fecha de inicio"><DateTimeInput type="date" value={c.startDate} onCommit={v => save({ startDate: v })} /></Field>
+        <Field label="Fecha de fin"><DateTimeInput type="date" value={c.endDate} onCommit={v => save({ endDate: v })} /></Field>
+        <Field label="Periodicidad prevista">
+          <select class="input" value={String(c.frequencyDays)} onChange={e => void save({ frequencyDays: Number((e.currentTarget as HTMLSelectElement).value) })}>
+            {!FREQUENCIES.some(f => f.days === c.frequencyDays) && <option value={String(c.frequencyDays)}>{frequencyLabel(c.frequencyDays)}</option>}
+            {FREQUENCIES.map(f => <option key={f.days} value={String(f.days)}>{f.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Hora habitual de inicio"><DateTimeInput type="time" value={c.defaultStartTime} onCommit={v => save({ defaultStartTime: v })} /></Field>
+        <Field label="Duración prevista por sesión (h)">
+          <NumberInput value={c.plannedSessionHours} placeholder="p. ej. 4" onCommit={v => save({ plannedSessionHours: v })} />
+        </Field>
+        <Field label="Horas totales previstas (h)" hint="En cuántas horas de juego debería terminarse: con esto se calcula el avance">
+          <NumberInput value={c.targetHours} placeholder="p. ej. 40" onCommit={v => save({ targetHours: v })} />
+        </Field>
+      </div>
+    </section>
+  );
+}
+
+function ReadOnlyData({ c }: { c: WithId<Campaign> }) {
+  const since = c.startDate ? dayDiff(c.startDate, today()) : null;
+  return (
+    <section class="panel">
+      <dl class="dl">
+        <dt>Empezó</dt><dd>{fmtDate(c.startDate)}{since != null && since > 0 ? ` (hace ${plural(since, 'día', 'días')})` : ''}</dd>
+        <dt>Periodicidad</dt><dd>{frequencyLabel(c.frequencyDays)}{c.defaultStartTime ? `, a las ${c.defaultStartTime}` : ''}</dd>
+        <dt>Duración por sesión</dt><dd>{c.plannedSessionHours != null ? `${fmtNum(c.plannedSessionHours)} h` : '—'}</dd>
+        {c.description && <><dt>Descripción</dt><dd class="pre">{c.description}</dd></>}
+      </dl>
+    </section>
+  );
+}

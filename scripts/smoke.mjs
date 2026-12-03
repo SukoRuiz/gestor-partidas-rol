@@ -283,6 +283,85 @@ await check('fichas: notas solo master', async () => {
   if (await page.getByLabel('Notas solo master').inputValue() !== 'Secreto de prueba') throw new Error('no se han guardado');
 });
 
+/* ---------- aventuras, partidas y sesiones ---------- */
+await check('aventuras: crea una aventura del juego', async () => {
+  await page.goto(`${gameUrl}/aventuras`);
+  await page.getByRole('button', { name: 'Nueva aventura' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Nombre').fill('Aventura de prueba');
+  await d.getByRole('button', { name: 'Crear aventura' }).click();
+  await page.getByRole('heading', { name: 'Aventura de prueba' }).waitFor();
+});
+
+let campaignUrl = '';
+await check('partidas: crea una partida con los jugadores del grupo', async () => {
+  await go('partidas');
+  await page.getByRole('button', { name: 'Nueva partida' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Nombre de la partida').fill('Partida de prueba');
+  await d.getByLabel('Juego').selectOption({ label: 'Juego de prueba' });
+  await d.getByLabel('Aventura').selectOption({ label: 'Aventura de prueba' });
+  await d.getByLabel('Grupo').selectOption({ label: 'Grupo de prueba' });
+  await d.getByLabel('Master').selectOption({ label: 'Laia Demo' });
+  if (!(await d.getByRole('checkbox', { name: 'Nuevo Prueba' }).isChecked())) throw new Error('no marca a los del grupo');
+  await d.getByRole('button', { name: 'Crear partida' }).click();
+  await page.waitForURL(/#\/partidas\/.+/);
+  campaignUrl = page.url();
+  await page.getByRole('heading', { name: 'Partida de prueba' }).waitFor();
+});
+
+await check('partidas: registra una sesión con horario real', async () => {
+  await page.getByRole('button', { name: 'Nueva sesión' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Título').fill('Primera sesión');
+  await d.getByLabel('Estado').selectOption({ label: 'Jugada' });
+  await d.getByLabel('Inicio real').fill('18:00');
+  await d.getByLabel('Fin real').fill('21:30');
+  await d.getByLabel('Pausas en minutos').fill('15');
+  await expectText('3 h 15 min');
+  await d.getByRole('button', { name: 'Guardar' }).click();
+  await page.locator('tr', { hasText: 'Primera sesión' }).getByText('3 h 15 min').waitFor();
+});
+
+let partySheetUrl = '';
+await check('partidas: crea la ficha de un jugador y pone el objetivo de horas', async () => {
+  await page.getByRole('link', { name: /Jugadores y fichas/ }).click();
+  await page.getByLabel('Personaje de Nuevo Prueba').selectOption({ label: '+ Nueva ficha…' });
+  const open = page.getByRole('link', { name: /Abrir la ficha de Personaje de Nuevo Prueba/ });
+  await open.waitFor();
+  partySheetUrl = `${BASE}/${await open.getAttribute('href')}`;
+  await page.getByRole('link', { name: 'Datos de la partida' }).click();
+  await fill('Horas totales previstas (h)', '40');
+  await page.getByRole('link', { name: /Sesiones/ }).click();
+  await expectText('de 40 h');
+  await expectText('8 %'); // 3 h 15 min de 40 h
+});
+
+await check('partidas: PDF con las fichas de la partida', async () => {
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'PDF', exact: true }).click()]);
+  if (!pdf.suggestedFilename().endsWith('.pdf')) throw new Error(pdf.suggestedFilename());
+});
+
+await check('partidas: el jugador y el grupo no se borran mientras tengan partidas', async () => {
+  await go('grupos');
+  await page.getByRole('link', { name: /Grupo de prueba/ }).click();
+  await page.getByRole('button', { name: 'Borrar grupo' }).click();
+  await expectText('No se puede borrar');
+  await page.getByRole('button', { name: 'Entendido' }).click();
+});
+
+await check('partidas: borra la partida con sus sesiones y la ficha creada', async () => {
+  await page.goto(campaignUrl);
+  await page.getByRole('button', { name: 'Borrar partida' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar partida' }).click();
+  await page.waitForURL(/#\/partidas$/);
+  await expectGone('Partida de prueba');
+  await page.goto(partySheetUrl);
+  await page.getByRole('button', { name: 'Borrar ficha' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar ficha' }).click();
+  await page.waitForURL(/#\/fichas$/);
+});
+
 await check('no deja borrar un juego con fichas; borra la ficha', async () => {
   await page.goto(gameUrl);
   await page.getByRole('button', { name: 'Borrar juego' }).click();
@@ -338,6 +417,11 @@ if (process.argv.includes('--player')) {
     await page.getByRole('link', { name: /Heroína/ }).click();
     await page.waitForURL(/#\/fichas\/demo-c1$/);
     await page.locator('.sheet-page').waitFor();
+  });
+
+  await check('jugadora: ve solo sus partidas (consulta con las reglas)', async () => {
+    await expectText('Partida de ejemplo');
+    if (await page.getByText('Partida ajena').count()) throw new Error('ve una partida ajena');
   });
 
   await check('jugadora: solo cambia los campos del jugador y no ve las notas del master', async () => {

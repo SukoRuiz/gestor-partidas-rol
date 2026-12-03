@@ -9,6 +9,8 @@ import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits'
 import { Field, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, run } from '@/ui/feedback';
 import { createPlayer } from '@/features/players/PlayersSection';
+import { CampaignList } from '@/features/campaigns/CampaignsSection';
+import { campaignsOfGroup } from '@/features/campaigns/ops';
 
 export function GroupsSection() {
   if (!loaded.value.groups || !loaded.value.players) return <Loading />;
@@ -52,6 +54,15 @@ function GroupDetail({ id }: { id: string }) {
   const others = players.value.filter(p => p.active && !g.playerIds.includes(p.id));
 
   const remove = async () => {
+    const used = campaignsOfGroup(id);
+    if (used.length) {
+      await confirmDialog({
+        title: 'No se puede borrar', confirm: 'Entendido',
+        message: `El grupo tiene ${used.length === 1 ? 'la partida' : `${used.length} partidas:`} ${used.slice(0, 5).map(c => `«${c.name}»`).join(', ')}. Sus estadísticas dependen de él.
+Si ya no jugáis juntos, desmarca «Activo».`,
+      });
+      return;
+    }
     const ok = await confirmDialog({
       title: `¿Borrar el grupo «${g.name}»?`,
       message: 'Los jugadores no se borran: solo dejan de estar en este grupo. No se puede deshacer.\nSi ya no jugáis juntos, mejor desmarca «Activo».',
@@ -113,6 +124,11 @@ function GroupDetail({ id }: { id: string }) {
             </form>
           </Field>
         </div>
+      </section>
+
+      <section class="panel">
+        <h2><Icon name="campaigns" />Partidas del grupo</h2>
+        <CampaignList groupId={id} />
       </section>
     </div>
   );

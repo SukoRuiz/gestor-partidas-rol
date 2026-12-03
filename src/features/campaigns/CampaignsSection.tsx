@@ -1,0 +1,270 @@
+/* Partidas: lista con filtros, tarjeta de cada partida y alta de partidas nuevas. */
+import { useState } from 'preact/hooks';
+import type { Campaign, CampaignMember, CampaignStatus, WithId } from '@/domain/types';
+import { CAMPAIGN_STATUS, campaignStatusLabel, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
+import { fmtDay, fmtHours, fmtPct, fmtRelativeDay, plural, today } from '@/domain/time';
+import { byName, matches } from '@/domain/text';
+import {
+  adventureById, adventures, campaigns, characters, db, gameById, games, groupById, groups, isStaff, lists, loaded, me, playerName, players, sessionsOf,
+} from '@/app/state';
+import { href, navigate, route } from '@/app/router';
+import type { BatchOp } from '@/data';
+import { Icon } from '@/ui/Icon';
+import { Chip, Empty, Loading, PageHeader } from '@/ui/bits';
+import { done } from '@/ui/feedback';
+import { CampaignPage } from './CampaignPage';
+
+export function CampaignsSection() {
+  const id = route.value.id;
+  if (id) return <CampaignPage id={id} />;
+  return (
+    <>
+      <PageHeader title="Partidas" sub="Una partida es una aventura jugada por un grupo, con su master, sus jugadores y sus sesiones." />
+      <CampaignList />
+    </>
+  );
+}
+
+const ready = () => loaded.value.campaigns && loaded.value.sessions && loaded.value.games && loaded.value.adventures;
+
+/** Lista de partidas con filtros. Con `gameId` o `groupId`, solo las de ese juego o grupo. */
+export function CampaignList({ gameId, groupId }: { gameId?: string; groupId?: string }) {
+  const [q, setQ] = useState('');
+  const [fGame, setGame] = useState('');
+  const [fGroup, setGroup] = useState('');
+  const [fStatus, setStatus] = useState<'' | CampaignStatus>('');
+  const [creating, setCreating] = useState(false);
+  if (!ready()) return <Loading />;
+  const staff = isStaff.value;
+  const gid = gameId ?? fGame, kid = groupId ?? fGroup;
+  const all = campaignsSorted();
+  const list = all.filter(c =>
+    (!gid || c.gameId === gid) && (!kid || c.groupId === kid) && (!fStatus || c.status === fStatus)
+    && (!q || matches(`${c.name} ${adventureById(c.adventureId)?.name ?? ''} ${playerName(c.masterId)}`, q)));
+
+  return (
+    <>
+      <div class="row wrap filters">
+        <input class="input filter-search" type="search" placeholder="Buscar partida, aventura o master" aria-label="Buscar partidas" value={q}
+          onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} />
+        {!gameId && (
+          <select class="input" aria-label="Juego" value={fGame} onChange={e => setGame((e.currentTarget as HTMLSelectElement).value)}>
+            <option value="">Todos los juegos</option>
+            {games.value.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        )}
+        {!groupId && (
+          <select class="input" aria-label="Grupo" value={fGroup} onChange={e => setGroup((e.currentTarget as HTMLSelectElement).value)}>
+            <option value="">Todos los grupos</option>
+            {groups.value.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        )}
+        <select class="input" aria-label="Estado" value={fStatus} onChange={e => setStatus((e.currentTarget as HTMLSelectElement).value as CampaignStatus)}>
+          <option value="">Todos los estados</option>
+          {CAMPAIGN_STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+        <span class="grow" />
+        {staff && <button class="btn btn-primary" disabled={!games.value.length} onClick={() => setCreating(true)}><Icon name="plus" />Nueva partida</button>}
+      </div>
+      {list.length === 0 ? (
+        <div class="panel">
+          <Empty icon="campaigns" title={all.length ? 'Ninguna partida coincide' : 'Todavía no hay partidas'}>
+            {staff && !all.length && (games.value.length ? 'Crea la primera con «Nueva partida».' : 'Primero crea un juego.')}
+          </Empty>
+        </div>
+      ) : (
+        <div class="cards cards-wide">{list.map(c => <CampaignCard key={c.id} c={c} />)}</div>
+      )}
+      {creating && <NewCampaignDialog gameId={gid} groupId={kid} onClose={() => setCreating(false)} />}
+    </>
+  );
+}
+
+/** Todas las partidas en orden (activas primero; dentro, la jugada más recientemente). */
+export const campaignsSorted = () => sortCampaigns(campaigns.value, c => lastAndNext(sessionsOf(c.id)).last);
+
+export function CampaignCard({ c }: { c: WithId<Campaign> }) {
+  const g = gameById(c.gameId);
+  const adv = adventureById(c.adventureId);
+  const group = groupById(c.groupId);
+  const ss = sessionsOf(c.id);
+  const { last, next } = lastAndNext(ss);
+  const pr = progress(c, ss);
+  const played = pr.sum.played;
+  const tone = CAMPAIGN_STATUS.find(s => s.id === c.status)?.tone;
+  return (
+    <a class="card" href={href('partidas', c.id)} style={{ opacity: c.status === 'finished' ? 0.75 : 1 }}>
+      <span class="card-bar" style={{ background: g?.color }} />
+      <div class="row wrap">
+        {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
+        <Chip tone={tone}>{campaignStatusLabel(c.status)}</Chip>
+      </div>
+      <h3>{c.name}</h3>
+      <div class="muted small">
+        {[adv && adv.name !== c.name ? adv.name : '', group?.name, `master ${playerName(c.masterId)}`, plural(c.members.length, 'jugador', 'jugadores')].filter(Boolean).join(' · ')}
+      </div>
+      {pr.target != null && (
+        <div class="card-prog">
+          <div class="prog"><i style={{ width: `${Math.min(1, pr.pct ?? 0) * 100}%` }} /></div>
+          <span class="muted small">{fmtHours(pr.real)} de {fmtHours(pr.target)} · {fmtPct(pr.pct)}</span>
+        </div>
+      )}
+      <div class="small card-foot">
+        <span>{plural(played, 'sesión', 'sesiones')}{pr.sum.withReal ? ` · ${fmtHours(pr.sum.real)}` : ''}</span>
+        {next ? <span class="gold">Próxima: {fmtDay(next.date)}{next.plannedStart ? ` · ${next.plannedStart}` : ''}</span>
+          : last ? <span class="muted">Última: {fmtRelativeDay(last)}</span> : <span class="muted">Sin sesiones</span>}
+      </div>
+    </a>
+  );
+}
+
+/* ---------- partida nueva ---------- */
+
+const NEW_ADV = '__new__';
+
+function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; groupId: string; onClose: () => void }) {
+  const firstGame = gameId || games.value.find(g => g.active)?.id || games.value[0]?.id || '';
+  const [gid, setGid] = useState(firstGame);
+  const [name, setName] = useState('');
+  const gameAdvs = adventures.value.filter(a => a.gameId === gid);
+  const [advId, setAdvId] = useState(gameAdvs[0]?.id ?? NEW_ADV);
+  const [advName, setAdvName] = useState('');
+  const [advDuration, setAdvDuration] = useState(lists.value.adventureDurations.find(o => o.id === 'campana')?.id ?? lists.value.adventureDurations[0]?.id ?? '');
+  const [advOrigin, setAdvOrigin] = useState(lists.value.adventureOrigins[0]?.id ?? '');
+  const myPlayer = me.value?.playerId ?? '';
+  const [masterId, setMasterId] = useState(myPlayer);
+  const firstGroup = groupId || groups.value.find(g => g.active)?.id || '';
+  const [kid, setKid] = useState(firstGroup);
+  const groupMembers = (id: string) => (groupById(id)?.playerIds ?? []).filter(p => players.value.some(x => x.id === p && x.active));
+  const [picked, setPicked] = useState<string[]>(() => groupMembers(firstGroup).filter(p => p !== myPlayer));
+  const [extra, setExtra] = useState<string[]>([]);
+
+  const changeGame = (id: string) => {
+    setGid(id);
+    setAdvId(adventures.value.find(a => a.gameId === id)?.id ?? NEW_ADV);
+  };
+  const changeGroup = (id: string) => {
+    setKid(id);
+    setPicked(groupMembers(id).filter(p => p !== masterId));
+    setExtra([]);
+  };
+  const changeMaster = (id: string) => {
+    setMasterId(id);
+    setPicked(p => p.filter(x => x !== id));
+  };
+  const toggle = (pid: string, on: boolean) => setPicked(p => (on ? [...p, pid] : p.filter(x => x !== pid)));
+  const inGroup = groupMembers(kid);
+  const shownPlayers = [...inGroup, ...extra.filter(p => !inGroup.includes(p))];
+  const others = players.value.filter(p => p.active && !shownPlayers.includes(p.id)).sort(byName);
+  const newAdv = advId === NEW_ADV;
+  const valid = !!gid && !!name.trim() && !!masterId && (!newAdv || !!(advName.trim() || name.trim()));
+
+  const create = async (e: Event) => {
+    e.preventDefault();
+    if (!valid) return;
+    const r = db().repos;
+    const ops: BatchOp[] = [];
+    let adventureId = advId;
+    if (newAdv) {
+      adventureId = r.adventures.newId();
+      ops.push({ op: 'set', col: 'adventures', id: adventureId, data: newAdventure(gid, advName.trim() || name.trim(), advDuration, advOrigin) });
+    }
+    const members: CampaignMember[] = picked.map(pid => {
+      const ch = suggestCharacter(pid, gid, characters.value);
+      return ch ? { playerId: pid, characterId: ch } : { playerId: pid };
+    }).sort((a, b) => playerName(a.playerId).localeCompare(playerName(b.playerId), 'es'));
+    const id = r.campaigns.newId();
+    ops.push({ op: 'set', col: 'campaigns', id, data: newCampaign({ name, gameId: gid, adventureId, groupId: kid, masterId, members, startDate: today() }) });
+    if (await done(() => db().batch(ops), 'Partida creada')) { onClose(); navigate('partidas', id); }
+  };
+
+  return (
+    <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="ncp-title">
+        <form class="stack" onSubmit={create}>
+          <h2 id="ncp-title">Nueva partida</h2>
+          <div class="form">
+            <label class="field-main field-wide">
+              <span class="field-label">Nombre de la partida</span>
+              <input class="input" value={name} required autoFocus placeholder="p. ej. La Cripta Hundida (jueves)"
+                onInput={e => setName((e.currentTarget as HTMLInputElement).value)} />
+            </label>
+            <label class="field-main">
+              <span class="field-label">Juego</span>
+              <select class="input" value={gid} onChange={e => changeGame((e.currentTarget as HTMLSelectElement).value)}>
+                {games.value.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+            <label class="field-main">
+              <span class="field-label">Aventura</span>
+              <select class="input" value={advId} onChange={e => setAdvId((e.currentTarget as HTMLSelectElement).value)}>
+                {adventures.value.filter(a => a.gameId === gid).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                <option value={NEW_ADV}>+ Nueva aventura…</option>
+              </select>
+            </label>
+            {newAdv && (
+              <div class="field-wide subform">
+                <div class="form">
+                  <label class="field-main">
+                    <span class="field-label">Nombre de la aventura</span>
+                    <input class="input" value={advName} placeholder={name.trim() || 'Como la partida'} onInput={e => setAdvName((e.currentTarget as HTMLInputElement).value)} />
+                  </label>
+                  <label class="field-main">
+                    <span class="field-label">Duración</span>
+                    <select class="input" value={advDuration} onChange={e => setAdvDuration((e.currentTarget as HTMLSelectElement).value)}>
+                      {lists.value.adventureDurations.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    </select>
+                  </label>
+                  <label class="field-main">
+                    <span class="field-label">Origen</span>
+                    <select class="input" value={advOrigin} onChange={e => setAdvOrigin((e.currentTarget as HTMLSelectElement).value)}>
+                      {lists.value.adventureOrigins.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </div>
+            )}
+            <label class="field-main">
+              <span class="field-label">Grupo</span>
+              <select class="input" value={kid} onChange={e => changeGroup((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="">Sin grupo</option>
+                {groups.value.filter(g => g.active || g.id === kid).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+            <label class="field-main">
+              <span class="field-label">Master</span>
+              <select class="input" value={masterId} required onChange={e => changeMaster((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="">Elige quién dirige…</option>
+                {players.value.filter(p => p.active || p.id === masterId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+          </div>
+
+          <fieldset class="subform">
+            <legend class="field-label">Jugadores ({picked.length})</legend>
+            {shownPlayers.length === 0 && <p class="muted small">{kid ? 'El grupo no tiene jugadores activos.' : 'Añade jugadores abajo.'}</p>}
+            <div class="check-grid">
+              {shownPlayers.filter(p => p !== masterId).map(pid => (
+                <label key={pid} class="check-row">
+                  <input type="checkbox" checked={picked.includes(pid)} onChange={e => toggle(pid, (e.currentTarget as HTMLInputElement).checked)} />
+                  <span>{playerName(pid)}{!inGroup.includes(pid) && <span class="muted small"> · de fuera</span>}</span>
+                </label>
+              ))}
+            </div>
+            <select class="input input-sm" style={{ marginTop: 'var(--sp-3)', maxWidth: '320px' }} value="" disabled={!others.length}
+              onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) { setExtra(x => [...x, v]); toggle(v, true); } }}>
+              <option value="">{others.length ? 'Añadir un jugador de otro grupo…' : 'No hay más jugadores'}</option>
+              {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <p class="muted small" style={{ marginTop: 'var(--sp-2)' }}>A quien tenga una sola ficha activa de este juego se le pone como su personaje; lo demás, después, en «Jugadores y fichas».</p>
+          </fieldset>
+
+          <div class="row end">
+            <button type="button" class="btn" onClick={onClose}>Cancelar</button>
+            <button class="btn btn-primary" disabled={!valid}>Crear partida</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

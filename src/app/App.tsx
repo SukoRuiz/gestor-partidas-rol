@@ -15,6 +15,7 @@ import { UsersPage } from '@/features/users/UsersPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { ComingSoon } from '@/features/home/ComingSoon';
 import { CharactersSection } from '@/features/characters/CharactersSection';
+import { CampaignsSection } from '@/features/campaigns/CampaignsSection';
 
 const ICON_URL = './icons/icon.svg';
 
@@ -36,7 +37,7 @@ const soon = (title: string, phase: string) => () => <ComingSoon title={title} p
 const NAV: NavItem[] = [
   { section: '', label: 'Inicio', title: 'Inicio', icon: 'home', page: HomePage, who: 'all' },
   { section: 'juegos', label: 'Juegos', title: 'Juegos', icon: 'games', page: GamesSection, who: 'staff' },
-  { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: soon('Partidas', 'fase 5'), who: 'staff', soon: true },
+  { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: CampaignsSection, who: 'staff' },
   { section: 'grupos', label: 'Grupos', title: 'Grupos', icon: 'groups', page: GroupsSection, who: 'staff' },
   { section: 'jugadores', label: 'Jugadores', title: 'Jugadores', icon: 'players', page: PlayersSection, who: 'staff', extra: true },
   { section: 'fichas', label: 'Fichas', title: 'Fichas', icon: 'sheets', page: CharactersSection, who: 'all', extra: true },

@@ -2,7 +2,7 @@
 import type { Game, Layout, WithId } from '@/domain/types';
 import { imageKey } from '@/domain/layouts';
 import type { BatchOp } from '@/data';
-import { db } from '@/app/state';
+import { campaigns, db } from '@/app/state';
 import { loadPageImage, setCachedPageImage } from '@/sheet/common';
 
 /** Crea un layout vacío; si el juego no tiene layout por defecto, pasa a serlo. */
@@ -38,5 +38,7 @@ export async function deleteLayout(l: WithId<Layout>, game: WithId<Game> | null)
   const ops: BatchOp[] = l.pages.filter(p => p.hasImage).map(p => ({ op: 'delete', col: 'layoutImages', id: imageKey(l.id, p.id) }));
   ops.push({ op: 'delete', col: 'layouts', id: l.id });
   if (game?.defaultLayoutId === l.id) ops.push({ op: 'update', col: 'games', id: game.id, data: { defaultLayoutId: undefined } });
+  // las partidas que lo usaban pasan al layout por defecto del juego
+  for (const c of campaigns.value.filter(x => x.layoutId === l.id)) ops.push({ op: 'update', col: 'campaigns', id: c.id, data: { layoutId: undefined } });
   await db().batch(ops);
 }

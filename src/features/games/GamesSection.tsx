@@ -15,7 +15,10 @@ import { CharacterList } from '@/features/characters/CharactersSection';
 import { StyleEditor } from '@/features/styles/StyleEditor';
 import { DEFAULT_TEXT_STYLE } from '@/domain/textStyle';
 import { nameField } from '@/domain/characters';
-import { characters, layoutsOf } from '@/app/state';
+import { adventures, characters, layoutsOf } from '@/app/state';
+import { AdventuresTab } from '@/features/adventures/AdventuresTab';
+import { CampaignList } from '@/features/campaigns/CampaignsSection';
+import { campaignsOfGame } from '@/features/campaigns/ops';
 import { imageKey } from '@/domain/layouts';
 
 export function GamesSection() {
@@ -65,7 +68,8 @@ const TABS: { id: string; label: string; soon?: string }[] = [
   { id: 'layouts', label: 'Layouts' },
   { id: 'estilo', label: 'Estilo de texto' },
   { id: 'fichas', label: 'Fichas' },
-  { id: 'aventuras', label: 'Aventuras', soon: 'fase 5' },
+  { id: 'aventuras', label: 'Aventuras' },
+  { id: 'partidas', label: 'Partidas' },
 ];
 
 function GamePage({ id }: { id: string }) {
@@ -81,6 +85,9 @@ function GamePage({ id }: { id: string }) {
   const nf = nameField(g);
   const nameCandidates = g.fields.filter(f => f.kind === 'text');
   const nChars = characters.value.filter(c => c.gameId === id).length;
+  const gameAdvs = adventures.value.filter(a => a.gameId === id);
+  const nCamps = campaignsOfGame(id).length;
+  const counts: Record<string, number> = { fichas: nChars, aventuras: gameAdvs.length, partidas: nCamps };
   /** Cambia el campo nombre y rehace la copia del nombre en las fichas del juego. */
   const setNameField = async (key: string) => {
     const next = { ...g, nameFieldKey: key || undefined };
@@ -95,14 +102,15 @@ function GamePage({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    if (nChars > 0) {
-      toast(`No se puede borrar: el juego tiene ${nChars} ${nChars === 1 ? 'ficha' : 'fichas'}. Bórralas antes (o desmarca «Activo» para ocultarlo).`, 'error');
+    if (nChars > 0 || nCamps > 0) {
+      const what = [nChars && `${nChars} ${nChars === 1 ? 'ficha' : 'fichas'}`, nCamps && `${nCamps} ${nCamps === 1 ? 'partida' : 'partidas'}`].filter(Boolean).join(' y ');
+      toast(`No se puede borrar: el juego tiene ${what}. Bórralas antes (o desmarca «Activo» para ocultarlo).`, 'error');
       return;
     }
     const gl = layoutsOf(id);
     const ok = await confirmDialog({
       title: `¿Borrar «${g.name}»?`,
-      message: `Se borra el juego con su definición de campos${gl.length ? ` y sus ${gl.length} layouts (con sus imágenes)` : ''}. Esta acción no se puede deshacer.
+      message: `Se borra el juego con su definición de campos${gl.length ? `, sus ${gl.length} layouts (con sus imágenes)` : ''}${gameAdvs.length ? ` y sus ${gameAdvs.length} aventuras` : ''}. Esta acción no se puede deshacer.
 Si solo quieres ocultarlo, desmarca «Activo».`,
       confirm: 'Borrar juego', danger: true,
     });
@@ -111,6 +119,7 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       ...l.pages.filter(p => p.hasImage).map(p => ({ op: 'delete' as const, col: 'layoutImages' as const, id: imageKey(l.id, p.id) })),
       { op: 'delete' as const, col: 'layouts' as const, id: l.id },
     ]);
+    for (const a of gameAdvs) ops.push({ op: 'delete', col: 'adventures', id: a.id });
     ops.push({ op: 'delete', col: 'games', id });
     if (await done(() => db().batch(ops), 'Juego borrado')) navigate('juegos');
   };
@@ -140,7 +149,7 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       <Tabs label="Apartados del juego">
         {TABS.map(t => (
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id || undefined)}>
-            {t.label}{t.id === 'fichas' && nChars > 0 && <span class="soon-tag">{nChars}</span>}{t.soon && <span class="soon-tag">pronto</span>}
+            {t.label}{(counts[t.id] ?? 0) > 0 && <span class="soon-tag">{counts[t.id]}</span>}{t.soon && <span class="soon-tag">pronto</span>}
           </a>
         ))}
       </Tabs>
@@ -148,6 +157,8 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       {tab === '' && <FieldEditor game={g} />}
       {tab === 'layouts' && <LayoutsTab game={g} />}
       {tab === 'fichas' && <CharacterList game={g} />}
+      {tab === 'aventuras' && <AdventuresTab game={g} />}
+      {tab === 'partidas' && <CampaignList gameId={g.id} />}
       {tab === 'estilo' && (
         <section class="panel">
           <p class="muted">

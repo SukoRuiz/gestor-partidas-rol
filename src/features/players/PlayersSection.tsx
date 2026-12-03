@@ -10,6 +10,8 @@ import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits'
 import { Field, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, errorText, run } from '@/ui/feedback';
 import { ROLE_LABEL } from '@/domain/roles';
+import { PlayerCampaigns } from '@/features/campaigns/PlayerCampaigns';
+import { campaignsOfPlayer, sessionsWithPlayer } from '@/features/campaigns/ops';
 
 /** Crea un jugador y devuelve su id. */
 export async function createPlayer(name: string): Promise<string | undefined> {
@@ -81,6 +83,15 @@ function PlayerDetail({ id }: { id: string }) {
       await confirmDialog({ title: 'No se puede borrar', message: `Este jugador está vinculado al usuario ${linkedUsers.map(u => u.id).join(', ')}. Desvincúlalo antes en Usuarios.`, confirm: 'Entendido' });
       return;
     }
+    const inCampaigns = campaignsOfPlayer(id), inSessions = sessionsWithPlayer(id);
+    if (inCampaigns.length || inSessions.length) {
+      await confirmDialog({
+        title: 'No se puede borrar', confirm: 'Entendido',
+        message: `${p.name} aparece en ${inCampaigns.length ? `${inCampaigns.length} ${inCampaigns.length === 1 ? 'partida' : 'partidas'}` : `${inSessions.length} sesiones`} y cuenta en sus estadísticas.
+Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de las partidas y de la asistencia de las sesiones.`,
+      });
+      return;
+    }
     const ok = await confirmDialog({
       title: `¿Borrar a ${p.name}?`,
       message: `Se borra el jugador y sus datos privados${memberOf.length ? `, y sale de ${memberOf.length === 1 ? 'su grupo' : `sus ${memberOf.length} grupos`}` : ''}. No se puede deshacer.\nSi ya no juega, mejor desmarca «Activo».`,
@@ -123,6 +134,8 @@ function PlayerDetail({ id }: { id: string }) {
           </div>
         )}
       </section>
+
+      <PlayerCampaigns playerId={id} />
 
       <PrivateNotes id={id} />
 

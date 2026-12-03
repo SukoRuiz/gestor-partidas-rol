@@ -5,7 +5,9 @@ import type { Character, CharacterStatus, FieldDef, Game, WithId } from '@/domai
 import { STATUS, characterLabel, statusLabel } from '@/domain/characters';
 import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { asText } from '@/domain/characters';
-import { characterById, db, gameById, isStaff, layoutsOf, loaded, playerName, players } from '@/app/state';
+import { campaigns, characterById, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
+import { campaignLayoutFor } from '@/domain/campaigns';
+import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
@@ -42,8 +44,10 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
   const ed = useCharacterEditor(c, g);
   const { portrait, actions } = usePortrait(c.id);
   const gameLayouts = layoutsOf(g.id);
-  const [layoutId, setLayoutId] = useState('');
+  // por defecto, el layout de su partida activa más reciente; si no, el del juego
+  const [layoutId, setLayoutId] = useState(() => campaignLayoutFor(c.id, campaigns.value, sessions.value) ?? '');
   const layout = layoutFor(g, gameLayouts, layoutId);
+  const inCampaigns = campaignsWithCharacter(c.id);
   const images = useLayoutImages(layout);
   const [zoom, setZoom] = useState('fit');
   const [wrapRef, wrapW] = useWidth<HTMLDivElement>();
@@ -77,6 +81,7 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
     });
     if (!ok) return;
     const gone = await done(() => db().batch([
+      ...detachCharacterOps(c.id),
       { op: 'delete', col: 'portraits', id: c.id },
       { op: 'delete', col: 'characterNotes', id: c.id },
       { op: 'delete', col: 'characters', id: c.id },
@@ -100,7 +105,10 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
           {c.status !== 'active' && <Chip tone={STATUS.find(s => s.id === c.status)?.tone}>{statusLabel(c.status)}</Chip>}
           {ed.saving && <Chip tone="muted">Guardando…</Chip>}
         </>}
-        sub={c.playerId ? playerName(c.playerId) : 'Sin asignar'}
+        sub={<>
+          {c.playerId ? playerName(c.playerId) : 'Sin asignar'}
+          {inCampaigns.length > 0 && <> · {inCampaigns.map((x, i) => <span key={x.id}>{i > 0 && ', '}{staff ? <a href={href('partidas', x.id)}>{x.name}</a> : x.name}</span>)}</>}
+        </>}
         actions={staff && <>
           <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />
           <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />
@@ -112,7 +120,11 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
             <label class="field-main">
               <span class="field-label">Jugador</span>
               <select class="input" value={c.playerId ?? ''}
-                onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; void run(() => db().repos.characters.update(c.id, { playerId: v || undefined })); }}>
+                onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; void run(() => db().batch([
+                  { op: 'update', col: 'characters', id: c.id, data: { playerId: v || undefined } },
+                  // si era el personaje de otro jugador en alguna partida, deja de serlo
+                  ...detachCharacterOps(c.id, v || undefined),
+                ])); }}>
                 <option value="">Sin asignar</option>
                 {players.value.filter(p => p.active || p.id === c.playerId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
