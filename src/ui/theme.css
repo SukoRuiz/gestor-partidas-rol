@@ -38,7 +38,6 @@
   /* Estructura */
   --rail-w: 84px;            /* barra de iconos (escritorio) */
   --rail-h: 66px;            /* barra inferior (móvil, < 700px) */
-  --content-max: 1400px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

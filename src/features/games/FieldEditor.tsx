@@ -82,6 +82,7 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
         </div>
       )}
 
+      <div class="fgroups">
       {groups.map((g, gi) => {
         const inGroup = fields.filter(f => f.group === g);
         return (
@@ -122,6 +123,7 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
           </div>
         );
       })}
+      </div>
 
       {fields.length > 0 && (
         <p class="muted small">«Jugador»: el jugador podrá modificar ese campo en su propia ficha (el resto solo lo cambia el master).</p>

@@ -5,6 +5,7 @@ import type { Game } from '@/domain/types';
 import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Tabs } from '@/ui/Tabs';
 import { ColorPicker, Field, SWATCHES, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, run, toast } from '@/ui/feedback';
 import { FieldEditor } from './FieldEditor';
@@ -136,13 +137,13 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
         </div>
       </section>
 
-      <nav class="tabs" aria-label="Apartados del juego">
+      <Tabs label="Apartados del juego">
         {TABS.map(t => (
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id || undefined)}>
             {t.label}{t.id === 'fichas' && nChars > 0 && <span class="soon-tag">{nChars}</span>}{t.soon && <span class="soon-tag">pronto</span>}
           </a>
         ))}
-      </nav>
+      </Tabs>
 
       {tab === '' && <FieldEditor game={g} />}
       {tab === 'layouts' && <LayoutsTab game={g} />}

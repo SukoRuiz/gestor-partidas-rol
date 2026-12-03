@@ -37,6 +37,7 @@ partidas. No sustituye al oro de la interfaz.
 - **Escritorio**: barra de iconos con etiqueta a la izquierda (84 px) con el mimic arriba; barra superior
   con el título de la sección, buscador y usuario; contenido en paneles sobre una rejilla de 12 columnas.
 - **Móvil** (< 700 px): la barra de iconos pasa abajo, con las secciones principales; el resto se queda en un menú.
+- **Pantallas grandes**: el contenido ocupa todo el ancho (sin límite fijo). Las listas pasan a varias columnas, los grupos de campos a dos, y la ficha muestra sus páginas una al lado de otra con las notas en una columna lateral (≥ 1600 px).
 - Pestañas dentro de cada pantalla (p. ej. partida: *Sesiones · Jugadores y fichas · Estadísticas*).
 
 ## Componentes base

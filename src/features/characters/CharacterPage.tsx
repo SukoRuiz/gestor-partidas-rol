@@ -27,6 +27,14 @@ export function CharacterPage({ id }: { id: string }) {
   return <Sheet key={id} c={c} g={g} />;
 }
 
+/** Ancho de página cómodo al «Ajustar»: en pantallas anchas, varias páginas una al lado de otra. */
+const PAGE_MIN = 760, PAGE_MAX = 1200, PAGE_GAP = 24;
+function fitScale(available: number, pages: number, pageWidth: number): number {
+  const perRow = Math.max(1, Math.min(pages, Math.floor((available + PAGE_GAP) / (PAGE_MIN + PAGE_GAP))));
+  const col = Math.min(PAGE_MAX, (available - PAGE_GAP * (perRow - 1)) / perRow);
+  return Math.min(1.6, (col - 2) / pageWidth);
+}
+
 const ZOOMS = [['fit', 'Ajustar'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %']] as const;
 
 function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
@@ -143,6 +151,8 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
 
       <SheetStyle style={style} scope={scope} />
+      <div class={`sheet-layout${rest.length > 0 || staff ? ' has-side' : ''}`}>
+      <div class="sheet-main">
       {!layout && (
         <p class="notice">
           {staff
@@ -153,7 +163,7 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       {layout && (
         <div class="sheet-pages" ref={wrapRef}>
           {wrapW > 0 && layout.pages.map(p => {
-            const scale = zoom === 'fit' ? Math.min(1.6, (wrapW - 2) / p.width) : Number(zoom);
+            const scale = zoom === 'fit' ? fitScale(wrapW, layout.pages.length, p.width) : Number(zoom);
             return (
               <figure key={p.id} class="sheet-fig">
                 {layout.pages.length > 1 && <figcaption class="muted small">{p.name}</figcaption>}
@@ -171,7 +181,9 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       {layout && !staff && (
         <p class="muted small">Las zonas resaltadas en amarillo son las que puedes cambiar.</p>
       )}
+      </div>
 
+      <aside class="sheet-side">
       {rest.length > 0 && (
         <details class="panel sheet-rest" open={!layout}>
           <summary><h2>{layout ? `Datos que no están en este layout (${rest.length})` : 'Datos de la ficha'}</h2></summary>
@@ -181,6 +193,8 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       )}
 
       {staff && <MasterNotes id={c.id} />}
+      </aside>
+      </div>
 
       {editing && (
         <MarkdownDialog title={editing.label} value={asText(ed.values[editing.key])} scope={scope}

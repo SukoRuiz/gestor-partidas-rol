@@ -15,3 +15,14 @@
 | Futuro | Traslado al NAS (Docker) | |
 
 La migración (fase 7) se puede ensayar antes, con una copia de los datos, en cuanto existan las fases 3–5.
+
+## Mejoras pendientes (sin fase fija)
+
+No son necesarias para que la app funcione; se harán cuando encajen.
+
+| Mejora | Detalle |
+|---|---|
+| Animación del mimic | Estudiar si es viable animar el cofre-mimic del logo (sprite o vídeo MP4/WebM): una animación al pasar el ratón por encima y otra que se lance sola cada cierto tiempo. Comprobar peso, calidad en pantallas pequeñas y que respete «reducir movimiento» del sistema. |
+| Imprimir varias fichas a la vez | Todas las de una partida o una selección (encaja en la fase 5). |
+| Exportar e importar layouts | Como archivo, para copiarlos entre juegos o guardarlos aparte. |
+| Nombre visible del usuario | Mostrar el nombre del jugador vinculado en lugar del de la cuenta de Google. |

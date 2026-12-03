@@ -6,6 +6,7 @@ const PATHS = {
   groups: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 20a5 5 0 0 0-5-5',
   players: 'M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM3 22a9 9 0 0 1 18 0',
   sheets: 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6',
+  sheetLandscape: 'M2 5h15l5 5v9H2zM17 5v5h5M5 13h10M5 16h7',
   stats: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   users: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM9 12l2 2 4-4',
   settings: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',

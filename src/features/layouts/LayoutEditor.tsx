@@ -13,6 +13,7 @@ import { characters, db, layoutById, loaded, playerName } from '@/app/state';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Tabs } from '@/ui/Tabs';
 import { Toggle } from '@/ui/form';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
 import { PAGE_IMAGE, compressImage, pickImage } from '@/lib/images';
@@ -279,11 +280,11 @@ function Editor({ game, remote }: { game: WithId<Game>; remote: L }) {
       )}
 
       <div class="ly-pages">
-        <nav class="tabs" aria-label="Páginas">
+        <Tabs label="Páginas">
           {l.pages.map((p, i) => (
             <button key={p.id} type="button" class={`tab ${i === pageIdx ? 'on' : ''}`} onClick={() => { setPi(i); setSel(null); }}>{p.name || `Página ${i + 1}`}</button>
           ))}
-        </nav>
+        </Tabs>
         <AddPageMenu onAdd={addPage} disabled={!!busy} />
       </div>
 
@@ -373,10 +374,10 @@ function AddPageMenu({ onAdd, disabled }: { onAdd: (k: 'image' | Orientation) =>
     <div class="user-menu">
       <button type="button" class="btn btn-sm" disabled={disabled} onClick={() => setOpen(!open)} aria-expanded={open}><Icon name="plus" size={16} />Página</button>
       {open && (
-        <div class="popup popup-left" onClick={() => setOpen(false)}>
+        <div class="popup" onClick={() => setOpen(false)}>
           <button class="popup-item" onClick={() => onAdd('image')}><Icon name="image" />Con imagen de plantilla…</button>
           <button class="popup-item" onClick={() => onAdd('portrait')}><Icon name="sheets" />En blanco, vertical</button>
-          <button class="popup-item" onClick={() => onAdd('landscape')}><Icon name="sheets" />En blanco, horizontal</button>
+          <button class="popup-item" onClick={() => onAdd('landscape')}><Icon name="sheetLandscape" />En blanco, horizontal</button>
         </div>
       )}
     </div>
