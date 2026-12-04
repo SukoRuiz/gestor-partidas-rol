@@ -214,7 +214,7 @@ export function progressSeries(c: WithId<Campaign>, adv: Pick<Adventure, 'planne
   const last = points.at(-1);
   const estimate = !pr.done && pr.estEnd && target != null && last
     ? [{ date: last.date, hours: last.hours }, { date: pr.estEnd, hours: target }] : null;
-  const dates = [c.startDate, points[0]?.date, last?.date, estimate?.[1]?.date, pr.plannedEnd, now].filter((d): d is string => !!d).sort();
+  const dates = [points[0]?.date, last?.date, estimate?.[1]?.date, pr.plannedEnd, now].filter((d): d is string => !!d).sort();
   return { pr, points, start: dates[0] ?? now, end: dates.at(-1) ?? now, target, estimate };
 }
 

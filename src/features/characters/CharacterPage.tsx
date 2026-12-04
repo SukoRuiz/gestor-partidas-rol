@@ -2,16 +2,18 @@
  * Admin y master lo cambian todo; el jugador, su retrato y los campos editables por el jugador.
  * Abierta desde una partida (#/fichas/<id>/partida/<partida>), usa el layout de esa partida. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Character, CharacterStatus, FieldDef, Game, WithId } from '@/domain/types';
+import type { Character, CharacterStatus, FieldDef, Game, LayoutPage, Paper, WithId } from '@/domain/types';
+import { PAPERS, paperMM, paperOf } from '@/domain/layouts';
+import { plural } from '@/domain/time';
 import { STATUS, characterLabel, statusLabel } from '@/domain/characters';
 import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { asText } from '@/domain/characters';
-import { campaignById, campaigns, characterById, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
+import { campaignById, campaigns, characterById, characters, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
 import { campaignLayoutFor } from '@/domain/campaigns';
 import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
+import { Avatar, Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { SheetPage } from '@/sheet/SheetPage';
 import { MarkdownDialog, SheetStyle, useLayoutImages, useScope, useWidth } from '@/sheet/common';
@@ -29,15 +31,19 @@ export function CharacterPage({ id, campaignId }: { id: string; campaignId?: str
   return <Sheet key={`${id}/${campaignId ?? ''}`} c={c} g={g} campaignId={campaignId} />;
 }
 
-/** Ancho de página cómodo al «Ajustar»: en pantallas anchas, varias páginas una al lado de otra. */
-const PAGE_MIN = 760, PAGE_MAX = 1200, PAGE_GAP = 24;
-function fitScale(available: number, pages: number, pageWidth: number): number {
-  const perRow = Math.max(1, Math.min(pages, Math.floor((available + PAGE_GAP) / (PAGE_MIN + PAGE_GAP))));
-  const col = Math.min(PAGE_MAX, (available - PAGE_GAP * (perRow - 1)) / perRow);
-  return Math.min(1.6, (col - 2) / pageWidth);
-}
-
-const ZOOMS = [['fit', 'Ajustar'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %']] as const;
+/* ---------- zoom y páginas ---------- */
+/** Zoom 1 (100 %) = tamaño real del papel en pantalla (96 px por pulgada). 'fit' = ajustar al ancho. */
+type Zoom = number | 'fit';
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const PX_PER_MM = 96 / 25.4;
+/** Ancho máximo de la página al ajustar (más ancha se lee peor). */
+const FIT_MAX = 1300;
+const realScale = (paper: Paper, page: LayoutPage) => (paperMM(paper, page)[0] * PX_PER_MM) / page.width;
+const stepZoom = (z: number, dir: 1 | -1) =>
+  (dir > 0 ? ZOOM_STEPS.find(s => s > z + 0.005) : [...ZOOM_STEPS].reverse().find(s => s < z - 0.005)) ?? z;
+// se recuerdan al cambiar de ficha (carrusel)
+let lastZoom: Zoom = 'fit';
+let lastPage = 0;
 
 function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string }) {
   const staff = isStaff.value;
@@ -50,7 +56,10 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
   const layout = layoutFor(g, gameLayouts, layoutId);
   const inCampaigns = campaignsWithCharacter(c.id);
   const images = useLayoutImages(layout);
-  const [zoom, setZoom] = useState('fit');
+  const [zoom, setZoomState] = useState<Zoom>(lastZoom);
+  const setZoom = (z: Zoom) => { lastZoom = z; setZoomState(z); };
+  const [pi, setPiState] = useState(lastPage);
+  const setPi = (n: number) => { lastPage = n; setPiState(n); };
   const [wrapRef, wrapW] = useWidth<HTMLDivElement>();
   const [editing, setEditing] = useState<FieldDef | null>(null);
   const [busy, setBusy] = useState('');
@@ -63,6 +72,8 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
   const scope = useScope();
 
   // campos del juego que este layout no dibuja: se ven y se editan en una ventana aparte
+  const pageIdx = layout ? Math.max(0, Math.min(pi, layout.pages.length - 1)) : 0;
+  const page = layout?.pages[pageIdx] ?? null;
   const placed = new Set(layout?.pages.flatMap(p => p.zones.map(z => z.field)) ?? []);
   const rest = layout ? g.fields.filter(f => !placed.has(f.key)) : [];
 
@@ -116,9 +127,10 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           {c.playerId ? playerName(c.playerId) : 'Sin asignar'}
           {inCampaigns.length > 0 && <> · {inCampaigns.map((x, i) => <span key={x.id}>{i > 0 && ', '}{staff ? <a href={href('partidas', x.id)}>{x.name}</a> : x.name}</span>)}</>}
         </>}
-        actions={staff && <>
-          <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />
-          <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />
+        actions={<>
+          <SheetCarousel c={c} g={g} campaignId={from?.id} />
+          {staff && <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />}
+          {staff && <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />}
         </>} />
 
       <section class="panel sheet-bar">
@@ -154,30 +166,27 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           </label>
         )}
         <span class="grow" />
-        {rest.length > 0 && (
-          <button type="button" class="icon-btn bar-btn" title={`Datos que no están en este layout (${rest.length})`}
-            aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
-            <Icon name="list" size={18} /><span class="badge-num">{rest.length}</span>
-          </button>
-        )}
-        {staff && (
-          <button type="button" class="icon-btn bar-btn notes-btn" title="Notas solo master" aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`}
-            onClick={() => setNotesOpen(true)}>
-            <Icon name="lock" size={18} />{!!notes && <span class="badge-dot" />}
-          </button>
-        )}
-        {layout && (
-          <div class="row wrap">
-            <select class="input input-sm" aria-label="Zoom" value={zoom} onChange={e => setZoom((e.currentTarget as HTMLSelectElement).value)}>
-              {ZOOMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-            </select>
+        <div class="row wrap sheet-actions">
+          {rest.length > 0 && (
+            <button type="button" class="btn btn-ghost" title="Campos del juego que este layout no dibuja"
+              aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
+              <Icon name="list" size={16} />Otros datos<span class="count">{rest.length}</span>
+            </button>
+          )}
+          {staff && (
+            <button type="button" class="btn btn-ghost btn-secret" title="Notas solo master: el jugador no las ve"
+              aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`} onClick={() => setNotesOpen(true)}>
+              <Icon name="lock" size={16} />Notas{!!notes && <span class="count count-on" aria-hidden="true">1</span>}
+            </button>
+          )}
+          {layout && (<>
             <button class="btn btn-ghost" disabled={!!busy} onClick={async () => { await ed.flush(); const it = item(); if (it) await printSheets([it]).catch(e => toast(errorText(e), 'error')); }}>
               <Icon name="print" size={16} />Imprimir
             </button>
             <button class="btn btn-ghost" disabled={!!busy} onClick={() => exporting('pdf')}><Icon name="download" size={16} />PDF</button>
             <button class="btn btn-ghost" disabled={!!busy} onClick={() => exporting('png')}><Icon name="image" size={16} />Imagen</button>
-          </div>
-        )}
+          </>)}
+        </div>
       </section>
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
 
@@ -189,24 +198,43 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
             : 'Este juego aún no tiene layout: la ficha se ve como formulario.'}
         </p>
       )}
-      {layout && (
-        <div class="sheet-pages" ref={wrapRef}>
-          {wrapW > 0 && layout.pages.map(p => {
-            const scale = zoom === 'fit' ? fitScale(wrapW, layout.pages.length, p.width) : Number(zoom);
-            return (
-              <figure key={p.id} class="sheet-fig">
-                {layout.pages.length > 1 && <figcaption class="muted small">{p.name}</figcaption>}
+      {layout && page && (() => {
+        const real = realScale(paperOf(layout), page);
+        const fit = Math.max(0.05, Math.min(wrapW - 2, FIT_MAX) / page.width);
+        const scale = zoom === 'fit' ? fit : zoom * real;
+        const pct = Math.round((scale / real) * 100);
+        const n = layout.pages.length;
+        return (
+          <>
+            <div class="sheet-nav">
+              <span class="muted small sheet-info" title="Papel y páginas del layout">
+                <Icon name="sheets" size={16} />{PAPERS[paperOf(layout)].label} · {plural(n, 'página', 'páginas')}
+              </span>
+              <div class="seg" role="group" aria-label="Páginas">
+                <button type="button" aria-label="Página anterior" title="Página anterior" disabled={pageIdx === 0} onClick={() => setPi(pageIdx - 1)}><Icon name="left" size={16} /></button>
+                <span class="seg-label" aria-live="polite">Página {pageIdx + 1} de {n}{page.name ? <span class="muted seg-sub">· {page.name}</span> : null}</span>
+                <button type="button" aria-label="Página siguiente" title="Página siguiente" disabled={pageIdx >= n - 1} onClick={() => setPi(pageIdx + 1)}><Icon name="right" size={16} /></button>
+              </div>
+              <div class="seg" role="group" aria-label="Zoom">
+                <button type="button" aria-label="Reducir" title="Reducir" disabled={pct <= ZOOM_STEPS[0]! * 100} onClick={() => setZoom(stepZoom(scale / real, -1))}><Icon name="minus" size={16} /></button>
+                <button type="button" class="seg-label" title="Tamaño real (100 %)" onClick={() => setZoom(1)}>{pct} %</button>
+                <button type="button" aria-label="Ampliar" title="Ampliar" disabled={pct >= ZOOM_STEPS.at(-1)! * 100} onClick={() => setZoom(stepZoom(scale / real, 1))}><Icon name="plus" size={16} /></button>
+                <button type="button" class={zoom === 'fit' ? 'on' : ''} aria-pressed={zoom === 'fit'} title="Ajustar al ancho de la pantalla" onClick={() => setZoom('fit')}>Ajustar</button>
+              </div>
+            </div>
+            <div class="sheet-one" ref={wrapRef}>
+              {wrapW > 0 && (
                 <div class="sheet-scroll">
-                  <SheetPage page={p} image={images[p.id]} fields={g.fields} values={ed.values} portrait={portrait}
+                  <SheetPage key={page.id} page={page} image={images[page.id]} fields={g.fields} values={ed.values} portrait={portrait}
                     mode="edit" scale={scale} scope={scope} baseSize={baseFontSize(style)}
                     canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
                     portraitActions={ed.canEditPortrait ? actions : undefined} />
                 </div>
-              </figure>
-            );
-          })}
-        </div>
-      )}
+              )}
+            </div>
+          </>
+        );
+      })()}
       {layout && !staff && (
         <p class="muted small">Las zonas resaltadas en amarillo son las que puedes cambiar.</p>
       )}
@@ -238,6 +266,44 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           onChange={v => ed.setValue(editing.key, v)} onClose={() => { setEditing(null); void ed.flush(); }} />
       )}
     </>
+  );
+}
+
+/**
+ * Carrusel de fichas para pasar de una a otra: las de la partida (si se abrió desde una) o las activas
+ * del mismo juego que se pueden ver.
+ */
+function SheetCarousel({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string }) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const cp = campaignId ? campaignById(campaignId) : null;
+  const list = cp
+    ? cp.members.map(m => (m.characterId ? characterById(m.characterId) : null)).filter((x): x is WithId<Character> => !!x)
+    : characters.value.filter(x => x.gameId === g.id && (x.status === 'active' || x.id === c.id))
+      .sort((a, b) => characterLabel(a).localeCompare(characterLabel(b), 'es'));
+  const i = list.findIndex(x => x.id === c.id);
+  useLayoutEffect(() => {
+    // la ficha actual, a la vista dentro del carrusel (sin mover la página)
+    const box = listRef.current;
+    const on = box?.querySelector<HTMLElement>('.on');
+    if (box && on) box.scrollLeft = on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2;
+  }, [c.id]);
+  if (list.length < 2 || i < 0) return null;
+  const link = (x: WithId<Character>) => (cp ? href('fichas', x.id, 'partida', cp.id) : href('fichas', x.id));
+  const prev = list[(i - 1 + list.length) % list.length]!;
+  const next = list[(i + 1) % list.length]!;
+  return (
+    <nav class="sheet-carousel" aria-label={cp ? `Fichas de la partida ${cp.name}` : `Fichas de ${g.shortName || g.name}`}>
+      <a class="icon-btn" href={link(prev)} title={`Anterior: ${characterLabel(prev)}`} aria-label="Ficha anterior"><Icon name="left" size={18} /></a>
+      <div class="sheet-carousel-list" ref={listRef}>
+        {list.map(x => (
+          <a key={x.id} class={`carousel-item${x.id === c.id ? ' on' : ''}`} href={link(x)} aria-current={x.id === c.id ? 'page' : undefined}
+            title={[characterLabel(x), x.playerId ? playerName(x.playerId) : ''].filter(Boolean).join(' · ')}>
+            <Avatar name={characterLabel(x)} color={g.color} size={26} />{characterLabel(x)}
+          </a>
+        ))}
+      </div>
+      <a class="icon-btn" href={link(next)} title={`Siguiente: ${characterLabel(next)}`} aria-label="Ficha siguiente"><Icon name="right" size={18} /></a>
+    </nav>
   );
 }
 

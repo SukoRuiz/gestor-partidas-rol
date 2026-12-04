@@ -242,9 +242,6 @@ export interface Campaign extends Meta {
   layoutId?: string;
   status: CampaignStatus;
   description: string;
-  /** Fechas ISO (AAAA-MM-DD) o vacío. */
-  startDate: string;
-  endDate: string;
   /** Días entre sesiones previstos (0 = irregular). */
   frequencyDays: number;
   /** Hora habitual de inicio ("HH:MM") o vacío. */

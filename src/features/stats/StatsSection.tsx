@@ -2,7 +2,7 @@
  * `StatsPanel` se usa también dentro de un juego o de una partida, con parte del ámbito fijo. */
 import { useState } from 'preact/hooks';
 import type { CharacterStatus, WithId, Campaign, Session } from '@/domain/types';
-import { byPlayer, campaignStatusLabel, CAMPAIGN_STATUS, frequencyLabel, progress, sessionStatusLabel, summarize, bySessionDate, numberSessions, realMin, attendanceList } from '@/domain/campaigns';
+import { byPlayer, campaignPeriod, campaignStatusLabel, CAMPAIGN_STATUS, frequencyLabel, progress, sessionStatusLabel, summarize, bySessionDate, numberSessions, realMin, attendanceList } from '@/domain/campaigns';
 import {
   applyScope, breakdown, byMonth, charactersByStatus, hoursByPlayerAndGame, isEmptyScope, masterRanking, progressSeries, sessionSeries,
   yearsOf, type StatsScope,
@@ -105,7 +105,7 @@ function StatsView({ scope }: { scope: StatsScope }) {
   return (
     <>
       <div class="stats-tiles">
-        {one ? <Tile label="Partida" value={campaignStatusLabel(one.status)} sub={`${plural(one.members.length, 'jugador', 'jugadores')} · desde ${fmtDate(one.startDate || sum.first)}`} />
+        {one ? <Tile label="Partida" value={campaignStatusLabel(one.status)} sub={`${plural(one.members.length, 'jugador', 'jugadores')} · ${periodText(campaignPeriod(one, sum))}`} />
           : <Tile label="Partidas" value={cs.length} sub={CAMPAIGN_STATUS.map(st => [st, cs.filter(c => c.status === st.id).length] as const).filter(([, n]) => n).map(([st, n]) => `${n} ${st.label.toLowerCase()}`).join(' · ')} />}
         <Tile label="Sesiones jugadas" value={sum.played} sub={[sum.cancelled && plural(sum.cancelled, 'cancelada', 'canceladas'), sum.upcoming.length && plural(sum.upcoming.length, 'planificada', 'planificadas')].filter(Boolean).join(' · ') || ' '} />
         <Tile label="Horas jugadas" value={fmtHours(sum.withReal ? sum.real : null)} sub={sum.avgReal != null ? `media ${fmtDuration(sum.avgReal)} por sesión` : 'sin datos'} />
@@ -453,4 +453,10 @@ function SessionsTable({ ss, one, nums, cmap }: { ss: WithId<Session>[]; one: bo
       {list.length > PAGE && <button class="btn btn-ghost" style={{ marginTop: 'var(--sp-3)' }} onClick={() => setAll(a => !a)}>{all ? 'Ver menos' : `Ver las ${list.length}`}</button>}
     </section>
   );
+}
+
+/** «del 15 nov 2026 al 29 nov 2026», «desde el 15 nov 2026» o «sin sesiones jugadas». */
+export function periodText(p: { start: string | null; end: string | null }): string {
+  if (!p.start) return 'sin sesiones jugadas';
+  return p.end ? `del ${fmtDate(p.start)} al ${fmtDate(p.end)}` : `desde el ${fmtDate(p.start)}`;
 }

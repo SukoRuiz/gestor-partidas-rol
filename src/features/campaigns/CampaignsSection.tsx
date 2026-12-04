@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import type { Campaign, CampaignMember, CampaignStatus, WithId } from '@/domain/types';
 import { CAMPAIGN_STATUS, campaignStatusLabel, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
-import { fmtDay, fmtHours, fmtNum, fmtPct, fmtRelativeDay, parseNumber, plural, today } from '@/domain/time';
+import { fmtDay, fmtHours, fmtNum, fmtPct, fmtRelativeDay, parseNumber, plural } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
 import { byName, matches } from '@/domain/text';
 import {
@@ -181,7 +181,7 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
       return ch ? { playerId: pid, characterId: ch } : { playerId: pid };
     }).sort((a, b) => playerName(a.playerId).localeCompare(playerName(b.playerId), 'es'));
     const id = r.campaigns.newId();
-    ops.push({ op: 'set', col: 'campaigns', id, data: newCampaign({ name, gameId: gid, adventureId, groupId: kid, masterId, members, startDate: today() }) });
+    ops.push({ op: 'set', col: 'campaigns', id, data: newCampaign({ name, gameId: gid, adventureId, groupId: kid, masterId, members }) });
     if (await done(() => db().batch(ops), 'Partida creada')) { onClose(); navigate('partidas', id); }
   };
 

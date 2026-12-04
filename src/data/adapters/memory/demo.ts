@@ -77,13 +77,13 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
       'demo-cp1': {
         name: 'La Cripta Hundida', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
         members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c3' }], memberIds: ['demo-p1', 'demo-p2'],
-        layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.', startDate: addDays(now, -56), endDate: '',
+        layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.',
         frequencyDays: 7, defaultStartTime: '18:00',
       },
       'demo-cp2': {
         name: 'El Faro', gameId: 'demo-g1', adventureId: 'demo-a2', groupId: 'demo-k2', masterId: 'demo-p2',
-        members: [{ playerId: 'demo-p3' }], memberIds: ['demo-p3'], status: 'finished', description: '', startDate: addDays(now, -120),
-        endDate: addDays(now, -120), frequencyDays: 0, defaultStartTime: '18:00',
+        members: [{ playerId: 'demo-p3' }], memberIds: ['demo-p3'], status: 'finished', description: '',
+        frequencyDays: 0, defaultStartTime: '18:00',
       },
     },
     sessions: sessions as unknown as Record<string, Record<string, unknown>>,

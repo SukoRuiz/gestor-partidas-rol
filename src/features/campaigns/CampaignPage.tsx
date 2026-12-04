@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import type { Adventure, Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
 import {
-  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignStatusLabel, frequencyLabel, numberSessions,
+  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignPeriod, campaignStatusLabel, frequencyLabel, numberSessions,
   progress, realMin, sessionStatusLabel, suggestCharacter, type Progress,
 } from '@/domain/campaigns';
 import { dayDiff, fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, plural, today } from '@/domain/time';
@@ -18,11 +18,12 @@ import { Icon } from '@/ui/Icon';
 import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
 import { Tabs } from '@/ui/Tabs';
 import { DateTimeInput, Field, NumberInput, TextInput } from '@/ui/form';
+
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { exportPdf, layoutFor, printSheets, type PrintItem } from '@/sheet/print';
 import { optionLabel } from '@/features/adventures/AdventuresTab';
 import { SessionDialog } from './SessionDialog';
-import { StatsPanel } from '@/features/stats/StatsSection';
+import { StatsPanel, periodText } from '@/features/stats/StatsSection';
 import { campaignsOfAdventure, deleteCampaign, saveMembers } from './ops';
 import { masterOptions } from './masters';
 
@@ -101,8 +102,6 @@ export function CampaignPage({ id }: { id: string }) {
           {when && <> · {when}</>}
         </>}
         actions={<>
-          <button class="btn" disabled={!!busy} onClick={() => printAll('print')} title="Imprimir las fichas de todos los jugadores"><Icon name="print" size={16} />Fichas</button>
-          <button class="btn" disabled={!!busy} onClick={() => printAll('pdf')} title="Descargar las fichas de todos los jugadores en un PDF"><Icon name="download" size={16} />PDF</button>
           {staff && <button class="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" />Nueva sesión</button>}
           {staff && <IconButton icon="trash" label="Borrar partida" danger onClick={remove} />}
         </>} />
@@ -140,8 +139,8 @@ export function CampaignPage({ id }: { id: string }) {
       </Tabs>
 
       {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => setEditing(s)} />}
-      {tab === 'jugadores' && <MembersTab c={c} />}
-      {tab === 'datos' && <DataTab c={c} />}
+      {tab === 'jugadores' && <MembersTab c={c} busy={busy} onPrint={printAll} />}
+      {tab === 'datos' && <DataTab c={c} sessions={ss} />}
       {tab === 'estadisticas' && <StatsPanel key={c.id} fixed={{ campaignId: c.id }} />}
 
       {editing && <SessionDialog c={c} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
@@ -202,6 +201,7 @@ function ProgressPanel({ c, adv, pr }: { c: WithId<Campaign>; adv: WithId<Advent
 /* ---------- sesiones ---------- */
 
 function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: WithId<Session>[]; onOpen: (s: WithId<Session>) => void }) {
+  const color = gameById(c.gameId)?.color;
   const nums = numberSessions(sessions);
   const list = [...sessions].sort(bySessionDate).reverse();
   const now = today();
@@ -245,7 +245,7 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
             const ch = m.characterId ? characterById(m.characterId) : null;
             return (
               <a key={m.playerId} class="item" href={ch ? href('fichas', ch.id, 'partida', c.id) : href('jugadores', m.playerId)}>
-                <Avatar name={ch ? characterLabel(ch) : playerName(m.playerId)} color={ch && ch.status !== 'active' ? '#3a2430' : 'var(--c-wood)'} />
+                <Avatar name={ch ? characterLabel(ch) : playerName(m.playerId)} color={ch ? color : undefined} />
                 <span class="item-text">
                   <b>{ch ? characterLabel(ch) : <span class="muted">Sin ficha</span>}</b>
                   <span>{[playerName(m.playerId), ch && ch.status !== 'active' ? statusLabel(ch.status) : '', c.groupId && !groupById(c.groupId)?.playerIds.includes(m.playerId) ? 'de fuera del grupo' : ''].filter(Boolean).join(' · ')}</span>
@@ -263,7 +263,7 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
 
 const NEW_CHAR = '__new__';
 
-function MembersTab({ c }: { c: WithId<Campaign> }) {
+function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; onPrint: (what: 'print' | 'pdf') => void }) {
   const staff = isStaff.value;
   const g = gameById(c.gameId);
   const group = groupById(c.groupId);
@@ -300,8 +300,12 @@ function MembersTab({ c }: { c: WithId<Campaign> }) {
     if (ok) await save(c.members.filter((_, j) => j !== i));
   };
 
+  const gl = layoutsOf(c.gameId).filter(l => l.pages.length);
+  const defaultLayout = g ? layoutFor(g, gl) : null;
   return (
-    <section class="panel">
+    <div class="grid">
+    <section class="panel c8">
+      <h2><Icon name="players" />Jugadores y su ficha</h2>
       {c.members.length === 0 && <p class="muted">Todavía no hay jugadores en esta partida.</p>}
       <div class="members">
         {c.members.map((m, i) => {
@@ -330,100 +334,127 @@ function MembersTab({ c }: { c: WithId<Campaign> }) {
           );
         })}
       </div>
-      {staff && (
-        <select class="input" style={{ marginTop: 'var(--sp-4)', maxWidth: '360px' }} value="" disabled={!free.length} aria-label="Añadir jugador a la partida"
-          onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) add(v); }}>
-          <option value="">{free.length ? 'Añadir jugador…' : 'No hay más jugadores activos'}</option>
-          {fromGroup.length > 0 && <optgroup label={`Del grupo ${group?.name ?? ''}`}>{fromGroup.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
-          {fromOthers.length > 0 && <optgroup label={group ? 'De otros grupos' : 'Jugadores'}>{fromOthers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
-        </select>
-      )}
-      <p class="muted small" style={{ marginTop: 'var(--sp-3)' }}>
-        Las fichas se ven e imprimen con el layout de la partida (en «Datos de la partida»); los botones «Fichas» y «PDF» de arriba sacan las de todos.
-      </p>
     </section>
+
+    <section class="panel c4 side-options">
+      <h2><Icon name="sheets" />Opciones de las fichas</h2>
+      {staff && (
+        <Field label="Añadir jugador">
+          <select class="input" value="" disabled={!free.length} aria-label="Añadir jugador a la partida"
+            onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) add(v); }}>
+            <option value="">{free.length ? 'Elige un jugador…' : 'No hay más jugadores activos'}</option>
+            {fromGroup.length > 0 && <optgroup label={`Del grupo ${group?.name ?? ''}`}>{fromGroup.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+            {fromOthers.length > 0 && <optgroup label={group ? 'De otros grupos' : 'Jugadores'}>{fromOthers.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+          </select>
+        </Field>
+      )}
+      {staff && (
+        <Field label="Layout de las fichas" hint="Con el que se ven e imprimen las fichas de esta partida">
+          <select class="input" value={c.layoutId ?? ''} aria-label="Layout de las fichas de la partida"
+            onChange={e => void run(() => db().repos.campaigns.update(c.id, { layoutId: (e.currentTarget as HTMLSelectElement).value || undefined }))}>
+            <option value="">{defaultLayout ? `El del juego (${defaultLayout.name})` : 'El del juego'}</option>
+            {gl.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </Field>
+      )}
+      <div class="field-main">
+        <span class="field-label">Todas las fichas de la partida</span>
+        <div class="row wrap">
+          <button class="btn btn-ghost" disabled={!!busy} onClick={() => onPrint('print')} title="Imprimir las fichas de todos los jugadores"><Icon name="print" size={16} />Imprimir</button>
+          <button class="btn btn-ghost" disabled={!!busy} onClick={() => onPrint('pdf')} title="Descargar las fichas de todos los jugadores en un PDF"><Icon name="download" size={16} />PDF</button>
+        </div>
+      </div>
+    </section>
+    </div>
   );
 }
 
 /* ---------- datos de la partida ---------- */
 
-function DataTab({ c }: { c: WithId<Campaign> }) {
-  if (!isStaff.value) return <ReadOnlyData c={c} />;
+function DataTab({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Session>[] }) {
+  if (!isStaff.value) return <ReadOnlyData c={c} sessions={sessions} />;
   const g = gameById(c.gameId);
   const save = (patch: Partial<Data<Campaign>>) => run(() => db().repos.campaigns.update(c.id, patch));
   const gameAdvs = adventures.value.filter(a => a.gameId === c.gameId);
-  const gl = layoutsOf(c.gameId).filter(l => l.pages.length);
   const adv = adventureById(c.adventureId);
   const others = adv ? campaignsOfAdventure(adv.id).filter(x => x.id !== c.id).length : 0;
-  const defaultLayout = g ? layoutFor(g, gl) : null;
+  const period = campaignPeriod(c, progress(c, adv, sessions).sum);
   return (
-    <section class="panel">
-      <div class="form">
-        <Field label="Nombre"><TextInput value={c.name} required onCommit={v => save({ name: v })} /></Field>
-        <Field label="Estado">
-          <select class="input" value={c.status} onChange={e => void save({ status: (e.currentTarget as HTMLSelectElement).value as CampaignStatus })}>
-            {CAMPAIGN_STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Juego" hint="No se puede cambiar: las fichas y la aventura son de este juego">
-          <input class="input" value={g?.name ?? ''} disabled />
-        </Field>
-        <Field label="Aventura" hint={g ? undefined : ''}>
-          <select class="input" value={c.adventureId} onChange={e => void save({ adventureId: (e.currentTarget as HTMLSelectElement).value })}>
-            {!gameAdvs.some(a => a.id === c.adventureId) && <option value={c.adventureId}>(aventura borrada)</option>}
-            {gameAdvs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Grupo">
-          <select class="input" value={c.groupId} onChange={e => void save({ groupId: (e.currentTarget as HTMLSelectElement).value })}>
-            <option value="">Sin grupo</option>
-            {groups.value.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Master">
-          <select class="input" value={c.masterId} onChange={e => void save({ masterId: (e.currentTarget as HTMLSelectElement).value })}>
-            {masterOptions(c.masterId).map(p => <option key={p.id} value={p.id}>{p.name}{p.isMaster ? '' : ' (no es master)'}</option>)}
-          </select>
-        </Field>
-        <Field label="Layout de las fichas" hint="Con el que se ven e imprimen las fichas de la partida">
-          <select class="input" value={c.layoutId ?? ''} onChange={e => void save({ layoutId: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-            <option value="">{defaultLayout ? `El del juego (${defaultLayout.name})` : 'El del juego'}</option>
-            {gl.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-        </Field>
-        <Field label="Descripción" wide>
-          <TextInput multiline rows={2} value={c.description} placeholder="Ambientación, gancho, lo que haga falta recordar…" onCommit={v => save({ description: v })} />
-        </Field>
-      </div>
-      <h3 class="subhead">Calendario y horas</h3>
-      <div class="form">
-        <Field label="Fecha de inicio"><DateTimeInput type="date" value={c.startDate} onCommit={v => save({ startDate: v })} /></Field>
-        <Field label="Fecha de fin"><DateTimeInput type="date" value={c.endDate} onCommit={v => save({ endDate: v })} /></Field>
-        <Field label="Periodicidad prevista">
-          <select class="input" value={String(c.frequencyDays)} onChange={e => void save({ frequencyDays: Number((e.currentTarget as HTMLSelectElement).value) })}>
-            {!FREQUENCIES.some(f => f.days === c.frequencyDays) && <option value={String(c.frequencyDays)}>{frequencyLabel(c.frequencyDays)}</option>}
-            {FREQUENCIES.map(f => <option key={f.days} value={String(f.days)}>{f.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Hora habitual de inicio"><DateTimeInput type="time" value={c.defaultStartTime} onCommit={v => save({ defaultStartTime: v })} /></Field>
-        {adv && (
-          <Field label="Horas previstas" hint={`Se guardan en la aventura${others ? ` (también cuentan en sus otras ${plural(others, 'partida', 'partidas')})` : ''}: con ellas se calcula el avance`}>
-            <NumberInput value={adv.plannedHours} placeholder="p. ej. 40" ariaLabel="Horas previstas de la aventura"
-              onCommit={v => run(() => db().repos.adventures.update(adv.id, { plannedHours: v }))} />
+    <div class="grid">
+      <section class="panel c6">
+        <h2>General</h2>
+        <div class="form form-1">
+          <Field label="Nombre"><TextInput value={c.name} required onCommit={v => save({ name: v })} /></Field>
+          <Field label="Estado">
+            <select class="input" value={c.status} onChange={e => void save({ status: (e.currentTarget as HTMLSelectElement).value as CampaignStatus })}>
+              {CAMPAIGN_STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
           </Field>
-        )}
-      </div>
-    </section>
+          <Field label="Descripción">
+            <TextInput multiline rows={4} value={c.description} placeholder="Ambientación, gancho, lo que haga falta recordar…" onCommit={v => save({ description: v })} />
+          </Field>
+        </div>
+      </section>
+
+      <section class="panel c6">
+        <h2>Aventura y mesa</h2>
+        <div class="form">
+          <Field label="Juego" hint="No se puede cambiar: las fichas y la aventura son de este juego">
+            <input class="input" value={g?.name ?? ''} disabled />
+          </Field>
+          <Field label="Aventura">
+            <select class="input" value={c.adventureId} onChange={e => void save({ adventureId: (e.currentTarget as HTMLSelectElement).value })}>
+              {!gameAdvs.some(a => a.id === c.adventureId) && <option value={c.adventureId}>(aventura borrada)</option>}
+              {gameAdvs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Grupo">
+            <select class="input" value={c.groupId} onChange={e => void save({ groupId: (e.currentTarget as HTMLSelectElement).value })}>
+              <option value="">Sin grupo</option>
+              {groups.value.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Master">
+            <select class="input" value={c.masterId} onChange={e => void save({ masterId: (e.currentTarget as HTMLSelectElement).value })}>
+              {masterOptions(c.masterId).map(p => <option key={p.id} value={p.id}>{p.name}{p.isMaster ? '' : ' (no es master)'}</option>)}
+            </select>
+          </Field>
+        </div>
+      </section>
+
+      <section class="panel c12">
+        <h2>Calendario y horas</h2>
+        <div class="form">
+          <Field label="Periodicidad prevista">
+            <select class="input" value={String(c.frequencyDays)} onChange={e => void save({ frequencyDays: Number((e.currentTarget as HTMLSelectElement).value) })}>
+              {!FREQUENCIES.some(f => f.days === c.frequencyDays) && <option value={String(c.frequencyDays)}>{frequencyLabel(c.frequencyDays)}</option>}
+              {FREQUENCIES.map(f => <option key={f.days} value={String(f.days)}>{f.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Hora habitual de inicio"><DateTimeInput type="time" value={c.defaultStartTime} onCommit={v => save({ defaultStartTime: v })} /></Field>
+          {adv && (
+            <Field label="Horas previstas" hint={`Se guardan en la aventura${others ? ` (también cuentan en sus otras ${plural(others, 'partida', 'partidas')})` : ''}: con ellas se calcula el avance`}>
+              <NumberInput value={adv.plannedHours} placeholder="p. ej. 40" ariaLabel="Horas previstas de la aventura"
+                onCommit={v => run(() => db().repos.adventures.update(adv.id, { plannedHours: v }))} />
+            </Field>
+          )}
+          <Field label="Fechas" hint="Salen de las sesiones: la primera jugada y, si la partida está terminada, la última">
+            <span class="input input-static">{periodText(period)}</span>
+          </Field>
+        </div>
+      </section>
+    </div>
   );
 }
 
-function ReadOnlyData({ c }: { c: WithId<Campaign> }) {
+function ReadOnlyData({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Session>[] }) {
   const adv = adventureById(c.adventureId);
-  const since = c.startDate ? dayDiff(c.startDate, today()) : null;
+  const period = campaignPeriod(c, progress(c, adv, sessions).sum);
+  const since = period.start && !period.end ? dayDiff(period.start, today()) : null;
   return (
     <section class="panel">
       <dl class="dl">
-        <dt>Empezó</dt><dd>{fmtDate(c.startDate)}{since != null && since > 0 ? ` (hace ${plural(since, 'día', 'días')})` : ''}</dd>
+        <dt>Fechas</dt><dd>{periodText(period)}{since != null && since > 0 ? ` (hace ${plural(since, 'día', 'días')})` : ''}</dd>
         <dt>Periodicidad</dt><dd>{frequencyLabel(c.frequencyDays)}{c.defaultStartTime ? `, a las ${c.defaultStartTime}` : ''}</dd>
         <dt>Horas previstas</dt><dd>{adv?.plannedHours != null ? `${fmtNum(adv.plannedHours)} h` : '—'}</dd>
         {c.description && <><dt>Descripción</dt><dd class="pre">{c.description}</dd></>}

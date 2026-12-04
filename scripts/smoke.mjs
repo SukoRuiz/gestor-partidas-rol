@@ -285,6 +285,21 @@ await check('fichas: exporta a PDF y a imágenes', async () => {
   if (!zip.suggestedFilename().endsWith('.zip')) throw new Error(zip.suggestedFilename());
 });
 
+await check('fichas: una página cada vez, con paso de páginas y zoom', async () => {
+  await expectText('A4 · 2 páginas');
+  await expectText('Página 1 de 2');
+  if (await page.locator('.sheet-page').count() !== 1) throw new Error('debería verse una sola página');
+  await page.getByRole('button', { name: 'Página siguiente' }).click();
+  await expectText('Página 2 de 2');
+  await page.getByRole('button', { name: /^\d+ %$/ }).click(); // tamaño real
+  await page.getByRole('button', { name: '100 %' }).waitFor();
+  await page.getByRole('button', { name: 'Ampliar' }).click();
+  await page.getByRole('button', { name: '110 %' }).waitFor();
+  await page.getByRole('button', { name: 'Ajustar', exact: true }).click();
+  await page.getByRole('button', { name: 'Página anterior' }).click();
+  await expectText('Página 1 de 2');
+});
+
 await check('fichas: notas solo master en ventana, con aviso si hay nota', async () => {
   await page.getByRole('button', { name: 'Notas solo master', exact: true }).click();
   const d = page.getByRole('dialog');
@@ -359,7 +374,9 @@ await check('partidas: crea la ficha de un jugador y pone las horas previstas de
   await expectText('8 %'); // 3 h 15 min de 40 h
 });
 
-await check('partidas: PDF con las fichas de la partida', async () => {
+await check('partidas: PDF con las fichas de la partida (en «Jugadores y fichas»)', async () => {
+  await page.getByRole('link', { name: /^Jugadores y fichas/ }).click();
+  await page.getByRole('heading', { name: 'Opciones de las fichas' }).waitFor();
   const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'PDF', exact: true }).click()]);
   if (!pdf.suggestedFilename().endsWith('.pdf')) throw new Error(pdf.suggestedFilename());
 });
@@ -495,7 +512,7 @@ if (process.argv.includes('--player')) {
 
   await check('jugadora: solo cambia los campos del jugador y no ve las notas del master', async () => {
     if (await page.locator('.sheet-page input').count()) throw new Error('puede escribir en campos que no son suyos');
-    if (await page.locator('.notes-btn').count()) throw new Error('ve las notas del master');
+    if (await page.getByRole('button', { name: /Notas solo master/ }).count()) throw new Error('ve las notas del master');
     await page.locator('.sheet-page [data-ph="Equipo"]').click();
     await page.getByRole('dialog').locator('textarea').fill('- Cuerda\n- Antorcha');
     await page.getByRole('button', { name: 'Hecho' }).click();

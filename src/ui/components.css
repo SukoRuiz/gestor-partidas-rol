@@ -252,6 +252,10 @@ table.table { width: 100%; border-collapse: collapse; }
 .subform.off { opacity: .55; }
 .subform .calc { color: var(--c-gold); text-transform: none; letter-spacing: 0; }
 .form-tight { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-3); }
+.form-1 { grid-template-columns: 1fr; }
+.input-static { display: flex; align-items: center; background: none; border-style: dashed; color: var(--c-muted); min-height: 40px; }
+.side-options { display: flex; flex-direction: column; gap: var(--sp-4); align-self: start; }
+.side-options h2 { margin-bottom: 0; }
 .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--sp-2) var(--sp-4); }
 
 .att-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--sp-3); }
@@ -431,14 +435,31 @@ select.input-sm { width: auto; }
 /* ---------- ficha ---------- */
 .sheet-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; margin-bottom: var(--sp-4); }
 .sheet-bar .field-main { min-width: 160px; }
-.sheet-pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; margin-bottom: var(--sp-5); min-width: 0; }
-.sheet-fig { margin: 0; max-width: 100%; display: flex; flex-direction: column; gap: 6px; }
 .sheet-scroll { max-width: 100%; overflow-x: auto; }
 .sheet-scroll .sheet-page { box-shadow: 0 8px 30px rgb(0 0 0 / 45%); border-radius: 4px; }
-.bar-btn { position: relative; align-self: center; }
-.notes-btn { color: var(--c-red-soft); }
-.badge-num { position: absolute; top: -2px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill); background: var(--c-panel-2); color: var(--c-text); font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; }
-.badge-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-gold); box-shadow: 0 0 0 2px var(--c-panel); }
+.sheet-actions { align-self: flex-end; }
+.btn .count { font-size: 11px; font-weight: 800; min-width: 18px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--c-panel-2); color: var(--c-muted); text-align: center; }
+.btn .count-on { background: var(--c-gold); color: #1b1300; }
+.btn-secret .icon { color: var(--c-red-soft); }
+/* paso de páginas y zoom */
+.sheet-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+.sheet-info { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.seg button:disabled { opacity: .35; cursor: default; }
+.seg .seg-label { color: var(--c-text); font: 700 var(--fs-sm) var(--f-body); padding: 7px 10px; white-space: nowrap; display: inline-flex; align-items: center; }
+.seg .seg-sub { margin-left: 6px; font-weight: 600; }
+.seg button.seg-label { min-width: 64px; justify-content: center; }
+.sheet-one { display: flex; justify-content: center; margin-bottom: var(--sp-5); min-width: 0; }
+.sheet-one .sheet-scroll { max-width: 100%; overflow: auto; }
+/* carrusel de fichas */
+.sheet-carousel { display: flex; align-items: center; gap: 2px; max-width: min(620px, 100%); min-width: 0; }
+.sheet-carousel-list { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 14px; min-width: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+@media (max-width: 640px) { .sheet-carousel { width: 100%; max-width: 100%; } .sheet-carousel-list { flex: 1; } }
+.sheet-carousel-list::-webkit-scrollbar { display: none; }
+.carousel-item { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; border-radius: var(--r-pill); border: 1px solid var(--c-border); color: var(--c-muted); white-space: nowrap; font-weight: 700; font-size: var(--fs-sm); text-decoration: none; flex: none; }
+.carousel-item:hover { color: var(--c-text); border-color: var(--c-muted); }
+.carousel-item.on { border-color: var(--c-gold); color: var(--c-text); background: var(--c-panel-2); }
 .ff { display: flex; flex-direction: column; gap: var(--sp-4); margin-top: var(--sp-4); }
 .ff-group { border: 1px solid var(--c-border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
 .ff-group legend { font-family: var(--f-title); font-weight: 600; padding: 0 6px; }

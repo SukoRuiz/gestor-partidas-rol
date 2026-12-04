@@ -7,7 +7,7 @@ import {
 } from './stats';
 
 const camp = (id: string, extra: Partial<WithId<Campaign>> = {}): WithId<Campaign> => ({
-  id, ...newCampaign({ name: id, gameId: 'g1', adventureId: 'a1', groupId: 'k1', masterId: 'm', members: [], startDate: '2026-01-01' }),
+  id, ...newCampaign({ name: id, gameId: 'g1', adventureId: 'a1', groupId: 'k1', masterId: 'm', members: [] }),
   ...extra,
 });
 let n = 0;

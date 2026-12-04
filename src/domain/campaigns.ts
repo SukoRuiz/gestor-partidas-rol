@@ -48,12 +48,12 @@ export const memberIdsOf = (members: CampaignMember[]): string[] => [...new Set(
 
 export function newCampaign(p: {
   name: string; gameId: string; adventureId: string; groupId: string; masterId: string; members: CampaignMember[];
-  layoutId?: string; startDate?: string;
+  layoutId?: string;
 }): Data<Campaign> {
   return {
     name: p.name.trim(), gameId: p.gameId, adventureId: p.adventureId, groupId: p.groupId, masterId: p.masterId,
     members: p.members, memberIds: memberIdsOf(p.members), layoutId: p.layoutId || undefined, status: 'active',
-    description: '', startDate: p.startDate ?? today(), endDate: '', frequencyDays: 7, defaultStartTime: '',
+    description: '', frequencyDays: 7, defaultStartTime: '',
   };
 }
 
@@ -230,7 +230,8 @@ export function progress(
   const out: Progress = { sum, target: T != null ? Math.round(T * 60) : null, real: sum.real };
   if (out.target == null) return out;
   const target = out.target;
-  const start = c.startDate || sum.first || null;
+  // la partida empieza con su primera sesión jugada
+  const start = sum.first;
   out.start = start;
   out.pct = sum.real / target;
   out.remaining = Math.max(0, target - sum.real);
@@ -299,5 +300,13 @@ export function campaignLayoutFor(characterId: string, campaigns: WithId<Campaig
   const mine = campaigns.filter(c => c.status === 'active' && c.layoutId && c.members.some(m => m.characterId === characterId));
   if (!mine.length) return undefined;
   const lastDate = (cid: string) => sessions.filter(s => s.campaignId === cid && s.status !== 'cancelled').reduce((d, s) => (s.date > d ? s.date : d), '');
-  return mine.map(c => ({ c, d: lastDate(c.id) || c.startDate || '' })).sort((a, b) => b.d.localeCompare(a.d))[0]!.c.layoutId;
+  return mine.map(c => ({ c, d: lastDate(c.id) })).sort((a, b) => b.d.localeCompare(a.d))[0]!.c.layoutId;
+}
+
+/**
+ * Inicio y fin de una partida: el inicio es la fecha de su primera sesión jugada y el fin, la de la
+ * última, solo si la partida está terminada.
+ */
+export function campaignPeriod(c: Pick<Campaign, 'status'>, sum: Pick<Summary, 'first' | 'last'>): { start: string | null; end: string | null } {
+  return { start: sum.first, end: c.status === 'finished' ? sum.last : null };
 }

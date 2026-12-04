@@ -33,7 +33,7 @@ async function createGame() {
     active: true, fields: [], playerEditableKeys: [],
   };
   const id = await run(() => db().repos.games.create(data));
-  if (id) navigate('juegos', id);
+  if (id) navigate('juegos', id, 'campos'); // un juego nuevo empieza por sus campos
 }
 
 function GamesList() {
@@ -64,14 +64,15 @@ function GamesList() {
   );
 }
 
+/** Pestañas del juego (la primera es la que se abre por defecto). */
 const TABS: { id: string; label: string; soon?: string }[] = [
-  { id: '', label: 'Campos de ficha' },
-  { id: 'layouts', label: 'Layouts' },
-  { id: 'estilo', label: 'Estilo de texto' },
-  { id: 'fichas', label: 'Fichas' },
   { id: 'aventuras', label: 'Aventuras' },
   { id: 'partidas', label: 'Partidas' },
+  { id: 'fichas', label: 'Fichas' },
   { id: 'estadisticas', label: 'Estadísticas' },
+  { id: 'layouts', label: 'Layouts' },
+  { id: 'campos', label: 'Campos' },
+  { id: 'estilo', label: 'Estilos' },
 ];
 
 function GamePage({ id }: { id: string }) {
@@ -80,7 +81,7 @@ function GamePage({ id }: { id: string }) {
   if (!g) {
     return <div class="panel"><Empty icon="games" title="Este juego no existe"><a href={href('juegos')}>Volver a los juegos</a></Empty></div>;
   }
-  const tab = route.value.rest[0] ?? '';
+  const tab = route.value.rest[0] || TABS[0]!.id;
   const save = (patch: Partial<Data<Game>>) => run(() => db().repos.games.update(id, patch));
   // el editor de un layout ocupa toda la pantalla
   if (tab === 'layouts' && route.value.rest[1]) return <LayoutEditor game={g} id={route.value.rest[1]} />;
@@ -150,13 +151,13 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
 
       <Tabs label="Apartados del juego">
         {TABS.map(t => (
-          <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id || undefined)}>
+          <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id)}>
             {t.label}{(counts[t.id] ?? 0) > 0 && <span class="soon-tag">{counts[t.id]}</span>}{t.soon && <span class="soon-tag">pronto</span>}
           </a>
         ))}
       </Tabs>
 
-      {tab === '' && <FieldEditor game={g} />}
+      {tab === 'campos' && <FieldEditor game={g} />}
       {tab === 'layouts' && <LayoutsTab game={g} />}
       {tab === 'fichas' && <CharacterList game={g} />}
       {tab === 'aventuras' && <AdventuresTab game={g} />}

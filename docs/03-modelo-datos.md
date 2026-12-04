@@ -132,7 +132,7 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
 | `layoutId` | Opcional: layout de fichas (del mismo juego). Sin él, el del juego |
 | `status` | `active` · `paused` · `finished` |
-| `description`, `startDate`, `endDate` | Fechas como texto `AAAA-MM-DD` |
+| `description` | Texto libre. La partida **no guarda fechas**: empieza con su primera sesión jugada y, si está terminada, acaba con la última (D50) |
 | `frequencyDays` | Periodicidad en días (número; 0 = irregular) |
 | `defaultStartTime` | Hora habitual `HH:MM` (se propone como inicio de las sesiones nuevas) |
 

@@ -7,7 +7,7 @@ import {
 import { addDays, addMinutes, dayDiff, fmtDuration, fmtHours, fmtPct, fmtSigned, parseNumber, span, toMinutes } from './time';
 
 const camp = (extra: Partial<WithId<Campaign>> = {}): WithId<Campaign> => ({
-  id: 'c1', ...newCampaign({ name: 'P', gameId: 'g', adventureId: 'a', groupId: 'k', masterId: 'm', members: [], startDate: '2026-01-01' }),
+  id: 'c1', ...newCampaign({ name: 'P', gameId: 'g', adventureId: 'a', groupId: 'k', masterId: 'm', members: [] }),
   ...extra,
 });
 let n = 0;
@@ -77,7 +77,7 @@ describe('sesiones', () => {
 });
 
 describe('estadísticas y avance', () => {
-  const c = camp({ id: 'c1', frequencyDays: 7, startDate: '2026-01-01' });
+  const c = camp({ id: 'c1', frequencyDays: 7 }); // empieza con su primera sesión (1 de enero)
   const adv = { plannedHours: 40 };
   const ss = [
     sess({ date: '2026-01-01', actualStart: '18:00', actualEnd: '22:00', attendance: { p1: { present: true }, p2: { present: true } } }),
