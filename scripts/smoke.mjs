@@ -287,17 +287,28 @@ await check('fichas: exporta a PDF y a imágenes', async () => {
 
 await check('fichas: una página cada vez, con paso de páginas y zoom', async () => {
   await expectText('A4 · 2 páginas');
-  await expectText('Página 1 de 2');
+  const pager = (t) => page.locator('.seg-label', { hasText: t }).first().waitFor({ timeout: 3000 });
+  await pager('1 de 2');
   if (await page.locator('.sheet-page').count() !== 1) throw new Error('debería verse una sola página');
   await page.getByRole('button', { name: 'Página siguiente' }).click();
-  await expectText('Página 2 de 2');
+  await pager('2 de 2');
   await page.getByRole('button', { name: /^\d+ %$/ }).click(); // tamaño real
   await page.getByRole('button', { name: '100 %' }).waitFor();
   await page.getByRole('button', { name: 'Ampliar' }).click();
   await page.getByRole('button', { name: '110 %' }).waitFor();
   await page.getByRole('button', { name: 'Ajustar', exact: true }).click();
   await page.getByRole('button', { name: 'Página anterior' }).click();
-  await expectText('Página 1 de 2');
+  await pager('1 de 2');
+});
+
+await check('fichas: jugador y estado en una ventana', async () => {
+  await page.getByRole('button', { name: 'Jugador y estado de la ficha' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Estado').selectOption({ label: 'Retirada' });
+  await expectText('Estado cambiado');
+  await d.getByLabel('Estado').selectOption({ label: 'Activa' });
+  await d.getByRole('button', { name: 'Hecho' }).click();
+  await d.waitFor({ state: 'detached', timeout: 3000 });
 });
 
 await check('fichas: notas solo master en ventana, con aviso si hay nota', async () => {

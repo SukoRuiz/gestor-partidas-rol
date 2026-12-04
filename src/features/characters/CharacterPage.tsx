@@ -65,6 +65,7 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
   const [busy, setBusy] = useState('');
   const [notesOpen, setNotesOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const restRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (restOpen) restRef.current?.focus({ preventScroll: true }); }, [restOpen]);
   const notes = useMasterNotes(staff ? c.id : null);
@@ -115,9 +116,18 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
     if (nid) navigate('fichas', nid);
   };
 
+  // vista de la página: escala, zoom y textos
+  const n = layout?.pages.length ?? 0;
+  const real = layout && page ? realScale(paperOf(layout), page) : 1;
+  const fit = page ? Math.max(0.05, Math.min(wrapW - 2, FIT_MAX) / page.width) : 1;
+  const scale = zoom === 'fit' ? fit : zoom * real;
+  const pct = Math.round((scale / real) * 100);
+  const print = async () => { await ed.flush(); const it = item(); if (it) await printSheets([it]).catch(e => toast(errorText(e), 'error')); };
+
   return (
     <>
       <PageHeader back={from && staff ? href('partidas', from.id) : href('fichas')} title={characterLabel(c)}
+        top={<SheetCarousel c={c} g={g} campaignId={from?.id} />}
         chips={<>
           <a href={href('juegos', g.id)}><Chip color={g.color}>{g.shortName || g.name}</Chip></a>
           {c.status !== 'active' && <Chip tone={STATUS.find(s => s.id === c.status)?.tone}>{statusLabel(c.status)}</Chip>}
@@ -127,66 +137,74 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           {c.playerId ? playerName(c.playerId) : 'Sin asignar'}
           {inCampaigns.length > 0 && <> · {inCampaigns.map((x, i) => <span key={x.id}>{i > 0 && ', '}{staff ? <a href={href('partidas', x.id)}>{x.name}</a> : x.name}</span>)}</>}
         </>}
-        actions={<>
-          <SheetCarousel c={c} g={g} campaignId={from?.id} />
-          {staff && <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />}
-          {staff && <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />}
+        actions={staff && <>
+          <IconButton icon="players" label="Jugador y estado de la ficha" onClick={() => setInfoOpen(true)} />
+          <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />
+          <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />
         </>} />
 
-      <section class="panel sheet-bar">
-        {staff && (
-          <>
-            <label class="field-main">
-              <span class="field-label">Jugador</span>
-              <select class="input" value={c.playerId ?? ''}
-                onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; void run(() => db().batch([
-                  { op: 'update', col: 'characters', id: c.id, data: { playerId: v || undefined } },
-                  // si era el personaje de otro jugador en alguna partida, deja de serlo
-                  ...detachCharacterOps(c.id, v || undefined),
-                ])); }}>
-                <option value="">Sin asignar</option>
-                {players.value.filter(p => p.active || p.id === c.playerId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <section class="panel sheet-bar" aria-label="Opciones de la ficha">
+        <div class="bar-group bar-layout">
+          <span class="field-label" id="lay-label">Layout{layout && (
+            <span class="bar-note" title="Papel y páginas del layout">{PAPERS[paperOf(layout)].label} · {plural(n, 'página', 'páginas')}</span>
+          )}</span>
+          {gameLayouts.filter(l => l.pages.length).length > 1
+            ? (
+              <select class="input" aria-labelledby="lay-label" value={layout?.id ?? ''} onChange={e => setLayoutId((e.currentTarget as HTMLSelectElement).value)}>
+                {gameLayouts.filter(l => l.pages.length).map(l => <option key={l.id} value={l.id}>{l.name}{l.id === g.defaultLayoutId ? ' (por defecto)' : ''}</option>)}
               </select>
-            </label>
-            <label class="field-main">
-              <span class="field-label">Estado</span>
-              <select class="input" value={c.status}
-                onChange={e => void run(() => db().repos.characters.update(c.id, { status: (e.currentTarget as HTMLSelectElement).value as CharacterStatus }))}>
-                {STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </select>
-            </label>
-          </>
-        )}
-        {gameLayouts.length > 1 && (
-          <label class="field-main">
-            <span class="field-label">Layout</span>
-            <select class="input" value={layout?.id ?? ''} onChange={e => setLayoutId((e.currentTarget as HTMLSelectElement).value)}>
-              {gameLayouts.filter(l => l.pages.length).map(l => <option key={l.id} value={l.id}>{l.name}{l.id === g.defaultLayoutId ? ' (por defecto)' : ''}</option>)}
-            </select>
-          </label>
-        )}
-        <span class="grow" />
-        <div class="row wrap sheet-actions">
-          {rest.length > 0 && (
-            <button type="button" class="btn btn-ghost" title="Campos del juego que este layout no dibuja"
-              aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
-              <Icon name="list" size={16} />Otros datos<span class="count">{rest.length}</span>
-            </button>
-          )}
-          {staff && (
-            <button type="button" class="btn btn-ghost btn-secret" title="Notas solo master: el jugador no las ve"
-              aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`} onClick={() => setNotesOpen(true)}>
-              <Icon name="lock" size={16} />Notas{!!notes && <span class="count count-on" aria-hidden="true">1</span>}
-            </button>
-          )}
-          {layout && (<>
-            <button class="btn btn-ghost" disabled={!!busy} onClick={async () => { await ed.flush(); const it = item(); if (it) await printSheets([it]).catch(e => toast(errorText(e), 'error')); }}>
-              <Icon name="print" size={16} />Imprimir
-            </button>
-            <button class="btn btn-ghost" disabled={!!busy} onClick={() => exporting('pdf')}><Icon name="download" size={16} />PDF</button>
-            <button class="btn btn-ghost" disabled={!!busy} onClick={() => exporting('png')}><Icon name="image" size={16} />Imagen</button>
-          </>)}
+            )
+            : <span class="input input-static">{layout?.name ?? 'Sin layout: formulario'}</span>}
         </div>
+        {layout && page && (<>
+          <div class="bar-group">
+            <span class="field-label">Página</span>
+            <div class="seg" role="group" aria-label="Páginas">
+              <button type="button" aria-label="Página anterior" title="Página anterior" disabled={pageIdx === 0} onClick={() => setPi(pageIdx - 1)}><Icon name="left" size={16} /></button>
+              <span class="seg-label" aria-live="polite">{pageIdx + 1} de {n}{page.name ? <span class="muted seg-sub">· {page.name}</span> : null}</span>
+              <button type="button" aria-label="Página siguiente" title="Página siguiente" disabled={pageIdx >= n - 1} onClick={() => setPi(pageIdx + 1)}><Icon name="right" size={16} /></button>
+            </div>
+          </div>
+          <div class="bar-group">
+            <span class="field-label">Zoom</span>
+            <div class="seg" role="group" aria-label="Zoom">
+              <button type="button" aria-label="Reducir" title="Reducir" disabled={pct <= ZOOM_STEPS[0]! * 100} onClick={() => setZoom(stepZoom(scale / real, -1))}><Icon name="minus" size={16} /></button>
+              <button type="button" class="seg-label" title="Tamaño real (100 %)" onClick={() => setZoom(1)}>{pct} %</button>
+              <button type="button" aria-label="Ampliar" title="Ampliar" disabled={pct >= ZOOM_STEPS.at(-1)! * 100} onClick={() => setZoom(stepZoom(scale / real, 1))}><Icon name="plus" size={16} /></button>
+              <button type="button" class={zoom === 'fit' ? 'on' : ''} aria-pressed={zoom === 'fit'} title="Ajustar al ancho de la pantalla" onClick={() => setZoom('fit')}>Ajustar</button>
+            </div>
+          </div>
+        </>)}
+        <span class="grow" />
+        {(rest.length > 0 || staff) && (
+          <div class="bar-group">
+            <span class="field-label">Más datos</span>
+            <div class="seg" role="group" aria-label="Más datos">
+              {rest.length > 0 && (
+                <button type="button" title="Campos del juego que este layout no dibuja"
+                  aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
+                  <Icon name="list" size={16} />Otros datos<span class="count">{rest.length}</span>
+                </button>
+              )}
+              {staff && (
+                <button type="button" class="secret" title="Notas solo master: el jugador no las ve"
+                  aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`} onClick={() => setNotesOpen(true)}>
+                  <Icon name="lock" size={16} />Notas{!!notes && <span class="count count-on" aria-hidden="true">1</span>}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {layout && (
+          <div class="bar-group">
+            <span class="field-label">Exportar</span>
+            <div class="seg" role="group" aria-label="Exportar">
+              <button type="button" disabled={!!busy} onClick={print}><Icon name="print" size={16} />Imprimir</button>
+              <button type="button" disabled={!!busy} onClick={() => exporting('pdf')}><Icon name="download" size={16} />PDF</button>
+              <button type="button" disabled={!!busy} onClick={() => exporting('png')}><Icon name="image" size={16} />Imagen</button>
+            </div>
+          </div>
+        )}
       </section>
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
 
@@ -198,43 +216,18 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
             : 'Este juego aún no tiene layout: la ficha se ve como formulario.'}
         </p>
       )}
-      {layout && page && (() => {
-        const real = realScale(paperOf(layout), page);
-        const fit = Math.max(0.05, Math.min(wrapW - 2, FIT_MAX) / page.width);
-        const scale = zoom === 'fit' ? fit : zoom * real;
-        const pct = Math.round((scale / real) * 100);
-        const n = layout.pages.length;
-        return (
-          <>
-            <div class="sheet-nav">
-              <span class="muted small sheet-info" title="Papel y páginas del layout">
-                <Icon name="sheets" size={16} />{PAPERS[paperOf(layout)].label} · {plural(n, 'página', 'páginas')}
-              </span>
-              <div class="seg" role="group" aria-label="Páginas">
-                <button type="button" aria-label="Página anterior" title="Página anterior" disabled={pageIdx === 0} onClick={() => setPi(pageIdx - 1)}><Icon name="left" size={16} /></button>
-                <span class="seg-label" aria-live="polite">Página {pageIdx + 1} de {n}{page.name ? <span class="muted seg-sub">· {page.name}</span> : null}</span>
-                <button type="button" aria-label="Página siguiente" title="Página siguiente" disabled={pageIdx >= n - 1} onClick={() => setPi(pageIdx + 1)}><Icon name="right" size={16} /></button>
-              </div>
-              <div class="seg" role="group" aria-label="Zoom">
-                <button type="button" aria-label="Reducir" title="Reducir" disabled={pct <= ZOOM_STEPS[0]! * 100} onClick={() => setZoom(stepZoom(scale / real, -1))}><Icon name="minus" size={16} /></button>
-                <button type="button" class="seg-label" title="Tamaño real (100 %)" onClick={() => setZoom(1)}>{pct} %</button>
-                <button type="button" aria-label="Ampliar" title="Ampliar" disabled={pct >= ZOOM_STEPS.at(-1)! * 100} onClick={() => setZoom(stepZoom(scale / real, 1))}><Icon name="plus" size={16} /></button>
-                <button type="button" class={zoom === 'fit' ? 'on' : ''} aria-pressed={zoom === 'fit'} title="Ajustar al ancho de la pantalla" onClick={() => setZoom('fit')}>Ajustar</button>
-              </div>
+      {layout && page && (
+        <div class="sheet-one" ref={wrapRef}>
+          {wrapW > 0 && (
+            <div class="sheet-scroll">
+              <SheetPage key={page.id} page={page} image={images[page.id]} fields={g.fields} values={ed.values} portrait={portrait}
+                mode="edit" scale={scale} scope={scope} baseSize={baseFontSize(style)}
+                canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
+                portraitActions={ed.canEditPortrait ? actions : undefined} />
             </div>
-            <div class="sheet-one" ref={wrapRef}>
-              {wrapW > 0 && (
-                <div class="sheet-scroll">
-                  <SheetPage key={page.id} page={page} image={images[page.id]} fields={g.fields} values={ed.values} portrait={portrait}
-                    mode="edit" scale={scale} scope={scope} baseSize={baseFontSize(style)}
-                    canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
-                    portraitActions={ed.canEditPortrait ? actions : undefined} />
-                </div>
-              )}
-            </div>
-          </>
-        );
-      })()}
+          )}
+        </div>
+      )}
       {layout && !staff && (
         <p class="muted small">Las zonas resaltadas en amarillo son las que puedes cambiar.</p>
       )}
@@ -260,6 +253,7 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
         </div>
       )}
       {staff && notesOpen && notes !== null && <MasterNotesDialog id={c.id} notes={notes} onClose={() => setNotesOpen(false)} />}
+      {staff && infoOpen && <SheetInfoDialog c={c} onClose={() => setInfoOpen(false)} />}
 
       {editing && (
         <MarkdownDialog title={editing.label} value={asText(ed.values[editing.key])} scope={scope}
@@ -271,8 +265,9 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
 
 /**
  * Carrusel de fichas para pasar de una a otra: las de la partida (si se abrió desde una) o las activas
- * del mismo juego que se pueden ver.
+ * del mismo juego que se pueden ver. Se desliza hasta dejar en el centro la ficha que se está viendo.
  */
+const carouselScroll = new Map<string, number>();
 function SheetCarousel({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string }) {
   const listRef = useRef<HTMLDivElement>(null);
   const cp = campaignId ? campaignById(campaignId) : null;
@@ -281,12 +276,19 @@ function SheetCarousel({ c, g, campaignId }: { c: WithId<Character>; g: WithId<G
     : characters.value.filter(x => x.gameId === g.id && (x.status === 'active' || x.id === c.id))
       .sort((a, b) => characterLabel(a).localeCompare(characterLabel(b), 'es'));
   const i = list.findIndex(x => x.id === c.id);
+  const memo = cp ? `p:${cp.id}` : `g:${g.id}`;
   useLayoutEffect(() => {
-    // la ficha actual, a la vista dentro del carrusel (sin mover la página)
     const box = listRef.current;
     const on = box?.querySelector<HTMLElement>('.on');
-    if (box && on) box.scrollLeft = on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2;
-  }, [c.id]);
+    if (!box || !on) return;
+    // empieza donde se quedó (al venir de otra ficha) y se desliza hasta la actual
+    box.scrollLeft = carouselScroll.get(memo) ?? 0;
+    const target = box.scrollLeft + on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.offsetWidth) / 2;
+    box.scrollTo({ left: target, behavior: carouselScroll.has(memo) ? 'smooth' : 'auto' });
+    const save = () => carouselScroll.set(memo, box.scrollLeft);
+    box.addEventListener('scroll', save, { passive: true });
+    return () => { save(); box.removeEventListener('scroll', save); };
+  }, [c.id, memo]);
   if (list.length < 2 || i < 0) return null;
   const link = (x: WithId<Character>) => (cp ? href('fichas', x.id, 'partida', cp.id) : href('fichas', x.id));
   const prev = list[(i - 1 + list.length) % list.length]!;
@@ -304,6 +306,42 @@ function SheetCarousel({ c, g, campaignId }: { c: WithId<Character>; g: WithId<G
       </div>
       <a class="icon-btn" href={link(next)} title={`Siguiente: ${characterLabel(next)}`} aria-label="Ficha siguiente"><Icon name="right" size={18} /></a>
     </nav>
+  );
+}
+
+/** Ventana con el jugador y el estado de la ficha (solo admin y master). Se guardan al cambiarlos. */
+function SheetInfoDialog({ c, onClose }: { c: WithId<Character>; onClose: () => void }) {
+  const first = useRef<HTMLSelectElement>(null);
+  useLayoutEffect(() => { first.current?.focus(); }, []);
+  return (
+    <div class="modal-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="si-title">
+        <ModalClose onClick={onClose} />
+        <h2 id="si-title">Jugador y estado</h2>
+        <div class="form">
+          <label class="field-main">
+            <span class="field-label">Jugador</span>
+            <select ref={first} class="input" value={c.playerId ?? ''}
+              onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; void run(() => db().batch([
+                { op: 'update', col: 'characters', id: c.id, data: { playerId: v || undefined } },
+                // si era el personaje de otro jugador en alguna partida, deja de serlo
+                ...detachCharacterOps(c.id, v || undefined),
+              ]), 'Jugador cambiado'); }}>
+              <option value="">Sin asignar</option>
+              {players.value.filter(p => p.active || p.id === c.playerId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <label class="field-main">
+            <span class="field-label">Estado</span>
+            <select class="input" value={c.status}
+              onChange={e => void run(() => db().repos.characters.update(c.id, { status: (e.currentTarget as HTMLSelectElement).value as CharacterStatus }), 'Estado cambiado')}>
+              {STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div class="row end"><button type="button" class="btn btn-primary" onClick={onClose}>Hecho</button></div>
+      </div>
+    </div>
   );
 }
 

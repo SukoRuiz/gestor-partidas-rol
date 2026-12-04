@@ -70,13 +70,17 @@ export function ModalClose({ onClick, disabled }: { onClick: () => void; disable
 }
 
 /** Cabecera de página: título, subtítulo, chips y acciones. */
-export function PageHeader({ title, sub, chips, actions, back }: {
+export function PageHeader({ title, sub, chips, actions, back, top }: {
   title: string; sub?: ComponentChildren; chips?: ComponentChildren; actions?: ComponentChildren; back?: string;
+  /** Contenido de la fila de arriba, a la derecha de «Volver» (a todo el ancho). */
+  top?: ComponentChildren;
 }) {
+  const backLink = back && <a class="back" href={back}><Icon name="back" size={18} />Volver</a>;
   return (
     <header class="page-header">
+      {top && <div class="page-header-top">{backLink}{top}</div>}
       <div class="page-header-main">
-        {back && <a class="back" href={back}><Icon name="back" size={18} />Volver</a>}
+        {!top && backLink}
         {chips && <div class="row wrap">{chips}</div>}
         <h1>{title}</h1>
         {sub && <div class="muted">{sub}</div>}

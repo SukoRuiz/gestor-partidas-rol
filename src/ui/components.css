@@ -433,30 +433,33 @@ select.input-sm { width: auto; }
 .crow-tags { justify-content: flex-end; }
 
 /* ---------- ficha ---------- */
-.sheet-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; margin-bottom: var(--sp-4); }
-.sheet-bar .field-main { min-width: 160px; }
+.sheet-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-4); align-items: flex-end; margin-bottom: var(--sp-4); }
+.bar-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bar-group .field-label { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; line-height: 16px; }
+.bar-layout { flex: 0 1 300px; min-width: 200px; }
+.bar-note { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--c-muted); opacity: .85; }
+.sheet-bar .seg { align-self: flex-start; }
 .sheet-scroll { max-width: 100%; overflow-x: auto; }
 .sheet-scroll .sheet-page { box-shadow: 0 8px 30px rgb(0 0 0 / 45%); border-radius: 4px; }
-.sheet-actions { align-self: flex-end; }
-.btn .count { font-size: 11px; font-weight: 800; min-width: 18px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--c-panel-2); color: var(--c-muted); text-align: center; }
-.btn .count-on { background: var(--c-gold); color: #1b1300; }
-.btn-secret .icon { color: var(--c-red-soft); }
-/* paso de páginas y zoom */
-.sheet-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-3); }
-.sheet-info { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.seg .count { font-size: 11px; font-weight: 800; min-width: 18px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--c-panel-2); color: var(--c-muted); text-align: center; }
+.seg .count-on { background: var(--c-gold); color: #1b1300; }
+.seg button.secret .icon { color: var(--c-red-soft); }
+.seg button:not(:disabled):hover { color: var(--c-text); }
 .seg button:disabled { opacity: .35; cursor: default; }
 .seg .seg-label { color: var(--c-text); font: 700 var(--fs-sm) var(--f-body); padding: 7px 10px; white-space: nowrap; display: inline-flex; align-items: center; }
 .seg .seg-sub { margin-left: 6px; font-weight: 600; }
 .seg button.seg-label { min-width: 64px; justify-content: center; }
 .sheet-one { display: flex; justify-content: center; margin-bottom: var(--sp-5); min-width: 0; }
 .sheet-one .sheet-scroll { max-width: 100%; overflow: auto; }
-/* carrusel de fichas */
-.sheet-carousel { display: flex; align-items: center; gap: 2px; max-width: min(620px, 100%); min-width: 0; }
-.sheet-carousel-list { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 14px; min-width: 0;
+/* fila de arriba de la cabecera (Volver + carrusel de fichas) */
+.page-header-top { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; margin-bottom: calc(var(--sp-2) - var(--sp-4)); }
+.sheet-carousel { flex: 0 1 auto; max-width: min(1000px, 100%); margin-left: auto; display: flex; align-items: center; gap: 2px; min-width: 0; }
+.sheet-carousel-list { flex: 1; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 14px; min-width: 0;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
-@media (max-width: 640px) { .sheet-carousel { width: 100%; max-width: 100%; } .sheet-carousel-list { flex: 1; } }
 .sheet-carousel-list::-webkit-scrollbar { display: none; }
+/* si caben todas, a la derecha; si no, se desliza */
+.sheet-carousel-list > :first-child { margin-left: auto; }
 .carousel-item { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; border-radius: var(--r-pill); border: 1px solid var(--c-border); color: var(--c-muted); white-space: nowrap; font-weight: 700; font-size: var(--fs-sm); text-decoration: none; flex: none; }
 .carousel-item:hover { color: var(--c-text); border-color: var(--c-muted); }
 .carousel-item.on { border-color: var(--c-gold); color: var(--c-text); background: var(--c-panel-2); }
@@ -550,5 +553,5 @@ select.input-sm { width: auto; }
 }
 @media (max-width: 700px) {
   .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sheet-bar .field-main { min-width: 0; flex: 1 1 140px; }
+  .bar-layout { flex: 1 1 100%; }
 }
