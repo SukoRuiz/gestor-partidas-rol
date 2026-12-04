@@ -72,18 +72,19 @@ GestorPartidasRol/
 │   ├── app/                  marco de la app: rutas (#), menú, sesión, avisos
 │   ├── domain/               tipos y lógica pura (sin Preact ni Firebase): fichas, campos,
 │   │                         time.ts (fechas, horas y formatos), campaigns.ts (sesiones, progreso, asistencia)
-│   │                         y stats.ts (filtros, agrupaciones, series y rankings de las estadísticas)
+│   │                         stats.ts (filtros, agrupaciones, series y rankings de las estadísticas)
+│   │                         y backup.ts (formato de copia, limpieza previa y unión de jugadores)
 │   ├── data/                 interfaces + adapters/firebase (+ pocketbase en el futuro)
 │   ├── features/             una carpeta por pantalla/área:
 │   │   ├── games/  layouts/ (editor)  styles/ (estilo de texto)  characters/
-│   │   ├── groups/  players/  users/  settings/  home/
+│   │   ├── groups/  players/  users/  settings/ (listas y copia de seguridad)  home/
 │   │   ├── adventures/ (aventuras de un juego)  campaigns/ (partidas, sesiones, asistencia)
 │   │   └── stats/ (estadísticas: filtros, cifras, gráficos y tablas)
 │   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, PDF e imagen)
 │   ├── ui/                   componentes comunes y estilos (variables de diseño en `theme.css`; gráficos SVG en `charts.tsx`)
-│   └── lib/                  utilidades del navegador (compresión de imágenes)
+│   └── lib/                  utilidades del navegador (compresión de imágenes, descargar y elegir archivos)
 ├── firebase/                 reglas e índices de Firestore (se despliegan con la CLI de Firebase)
-├── scripts/migration/        conversión de los datos de la web anterior
+├── scripts/migration/        conversión de los datos de la web anterior (`convertir.mjs`)
 └── .github/workflows/        publicación en GitHub Pages
 ```
 

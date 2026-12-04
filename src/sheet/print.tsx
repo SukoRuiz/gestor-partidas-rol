@@ -10,6 +10,7 @@ import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { characterLabel } from '@/domain/characters';
 import { slugify } from '@/domain/text';
 import { db } from '@/app/state';
+import { download } from '@/lib/files';
 import { SheetPage } from './SheetPage';
 import { SheetStyle, loadPageImage } from './common';
 
@@ -124,16 +125,6 @@ async function rasterize(pages: HTMLElement[], onProgress?: (n: number, total: n
   }
 }
 
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 export const fileBase = (items: PrintItem[]) =>
   items.length === 1 ? slugify(characterLabel(items[0]!.character)) : 'fichas';

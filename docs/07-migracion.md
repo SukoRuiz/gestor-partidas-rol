@@ -15,19 +15,36 @@ Los archivos de datos reales se dejan en `scripts/migration/entrada/` (ignorada 
 
 ## Proceso
 
-1. Un script (`scripts/migration/`, Node) lee el origen y genera un `.json` en el **formato de copia de
-   seguridad de la app nueva** (`scripts/migration/salida/`, también ignorada).
-2. En la web nueva, un admin usa **Importar copia de seguridad**. Se sube con su propia sesión: no hacen
-   falta claves de servicio ni secretos.
-3. Se comprueban los totales (fichas, partidas, sesiones, horas) frente a la web anterior.
+1. En la web anterior, botón **Copia de seguridad**; el archivo se deja en `scripts/migration/entrada/`.
+2. `node scripts/migration/convertir.mjs` (usa el `.json` más reciente de `entrada/`; o se le pasa la ruta).
+   Genera `scripts/migration/salida/copia-migracion-AAAA-MM-DD.json` en el **formato de copia de la app
+   nueva** y muestra los totales por colección y las sesiones jugadas y horas de cada partida, para
+   compararlos con la web anterior. Con `--ensayo` funciona sin copia (solo el juego y los layouts).
+3. En la web nueva, el admin va a **Ajustes › Copia de seguridad › Importar copia…** (con su propia sesión:
+   sin claves de servicio ni secretos). Con **Vaciar la web antes de importar** se borra todo salvo los
+   usuarios, las listas de Ajustes y los jugadores marcados (por defecto, los que tienen usuario y los
+   masters). Los jugadores de la copia que se llaman igual que uno que queda se unen con él (así el master
+   no se duplica). Las imágenes se comprimen a JPEG al importar (las plantillas antiguas eran PNG de varios MB).
+4. Se comprueban los totales (fichas, partidas, sesiones, horas) frente a la web anterior, en «Datos».
 
-Se puede ensayar todas las veces que haga falta contra un proyecto vacío.
+Se puede ensayar todas las veces que haga falta: importar otra vez con «vaciar» deja la web igual.
+
+### Formato de la copia
+
+```json
+{ "app": "gestor-partidas-rol", "version": 1, "createdAt": "…", "source": "migración",
+  "data": { "<colección>": { "<id>": { …documento sin id… } } } }
+```
+
+Al importar, lo de la copia sustituye a lo que tenga el mismo id. Los usuarios nunca se sustituyen (solo se
+añaden los que faltan) y las opciones de duración y origen que usen sus aventuras se añaden a las listas si
+no están.
 
 ## Correspondencias
 
 | Antes | Después |
 |---|---|
-| Catálogo de campos (`CATALOG`, `TABLES`) | **Juego** del proyecto anterior con sus `fields`. Las claves **sin puntos** (`might.pool` → `might-pool`): el punto separa rutas al guardar. Las mismas claves en los layouts y en `values` |
+| Catálogo de campos (`CATALOG`, `TABLES`) | **Juego** del proyecto anterior (nombre, nombre corto y color en `configuracion.json` › `juego`) con sus `fields`, todos sin editar por el jugador al principio. Las claves **sin puntos** (`might.pool` → `might-pool`): el punto separa rutas al guardar. Las mismas claves en los layouts y en `values` |
 | Layouts incluidos en código + imágenes `img/` | `layouts` del juego (imágenes comprimidas en `layoutImages`). Si hay versión modificada guardada en la base de datos y es de la versión actual, se usa esa |
 | Layouts creados en la web | `layouts` del juego, con sus imágenes |
 | Zonas `{ k, f, x, y, w, h, fs, cls, cols }` | `Zone { id, field, kind, x, y, w, h, fontSize, align, printable: true, columns }`: `k` `md` → `longText`, `cb` → `check`, el resto igual; `cls: 'center'` → `align: 'center'`; `cols [{ c, w }]` → `columns [{ key, width }]` |

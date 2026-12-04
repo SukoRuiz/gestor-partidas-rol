@@ -1,12 +1,13 @@
-/* Ajustes: listas editables (duración y origen de las aventuras). */
+/* Ajustes: listas editables (duración y origen de las aventuras) y, para el admin, copia de seguridad. */
 import { useState } from 'preact/hooks';
-import { adventures, db, lists, loaded } from '@/app/state';
+import { adventures, db, isAdmin, lists, loaded } from '@/app/state';
 import type { ListName, ListOption } from '@/domain/types';
 import { LIST_LABELS, addOption, moveOption, renameOption } from '@/domain/lists';
 import { Icon } from '@/ui/Icon';
 import { IconButton, Loading, PageHeader } from '@/ui/bits';
 import { TextInput } from '@/ui/form';
 import { confirmDialog, run } from '@/ui/feedback';
+import { BackupPanel } from './BackupPanel';
 
 export function SettingsPage() {
   if (!loaded.value.lists) return <Loading />;
@@ -17,6 +18,7 @@ export function SettingsPage() {
         {(Object.keys(LIST_LABELS) as ListName[]).map(name => (
           <div key={name} class="c6"><ListEditor name={name} /></div>
         ))}
+        {isAdmin.value && <div class="c12"><BackupPanel /></div>}
       </div>
     </>
   );

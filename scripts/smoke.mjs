@@ -414,6 +414,36 @@ await check('borra el juego de prueba', async () => {
   await expectGone('Juego de prueba');
 });
 
+await check('copia de seguridad: descarga e importación (sin vaciar)', async () => {
+  await go('ajustes');
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar copia' }).click();
+  const file = await (await dl).createReadStream();
+  let text = '';
+  for await (const chunk of file) text += chunk;
+  const b = JSON.parse(text);
+  if (b.app !== 'gestor-partidas-rol' || !Object.keys(b.data.players ?? {}).length) throw new Error('la copia descargada no es válida');
+  const copy = {
+    app: 'gestor-partidas-rol', version: 1, createdAt: new Date().toISOString(),
+    data: {
+      players: { 'imp-p1': { name: 'Importado Prueba', active: true } },
+      adventures: { 'imp-a1': { gameId: 'demo-g1', name: 'Aventura importada', duration: 'nueva-duracion', origin: 'publicada', source: '', description: '', notes: '' } },
+    },
+  };
+  const fc = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importar copia…' }).click();
+  await (await fc).setFiles({ name: 'copia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(copy)) });
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('label.toggle', { hasText: 'Vaciar la web antes de importar' }).click();
+  await dialog.getByRole('button', { name: 'Importar', exact: true }).click();
+  await dialog.getByText('Hecho.').waitFor({ timeout: 10000 });
+  await dialog.getByRole('button', { name: 'Cerrar' }).click();
+  // la opción que usa la aventura y faltaba se añade a la lista
+  await page.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'nueva-duracion'), null, { timeout: 3000 });
+  await go('jugadores');
+  await expectText('Importado Prueba');
+});
+
 await check('móvil: barra inferior y menú «Más»', async () => {
   await page.setViewportSize({ width: 400, height: 800 });
   await go('');
