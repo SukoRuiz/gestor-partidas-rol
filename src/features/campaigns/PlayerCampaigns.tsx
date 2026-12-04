@@ -43,7 +43,7 @@ export function PlayerCampaigns({ playerId }: { playerId: string }) {
                       {c.status !== 'active' && <span class="muted small">{campaignStatusLabel(c.status)}</span>}
                     </td>
                     <td>{c.masterId === playerId ? 'Master' : m ? 'Jugador' : 'Invitado'}</td>
-                    <td>{ch ? <a href={href('fichas', ch.id)}>{characterLabel(ch)}</a> : <span class="muted">—</span>}</td>
+                    <td>{ch ? <a href={href('fichas', ch.id, 'partida', c.id)}>{characterLabel(ch)}</a> : <span class="muted">—</span>}</td>
                     <td class="num">{e ? `${e.pres}/${e.conv} · ${fmtPct(e.pct)}` : '—'}</td>
                     <td class="num">{fmtHours(e ? e.real : null)}</td>
                   </tr>

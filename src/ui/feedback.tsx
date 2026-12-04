@@ -1,6 +1,7 @@
 /* Avisos breves (toasts) y ventana de confirmación. */
 import { signal } from '@preact/signals';
 import { Icon } from './Icon';
+import { ModalClose } from './bits';
 
 /* ---------- avisos ---------- */
 interface Toast { id: number; text: string; kind: 'ok' | 'error' }
@@ -74,6 +75,7 @@ export function ConfirmHost() {
     <div class="modal-bg" onClick={e => { if (e.target === e.currentTarget) close(false); }}
       onKeyDown={e => { if (e.key === 'Escape') close(false); }}>
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <ModalClose onClick={() => close(false)} />
         <h2 id="confirm-title">{a.title}</h2>
         {a.message && <p class="muted pre">{a.message}</p>}
         <div class="row end">

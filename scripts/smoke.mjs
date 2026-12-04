@@ -265,8 +265,10 @@ await check('fichas: crea una ficha y la rellena sobre el layout', async () => {
   await page.waitForURL(/#\/fichas\/.+/);
   sheetUrl = page.url();
   await page.locator('.sheet-page').getByLabel('Fuerza').fill('14');
-  await page.getByText('Datos que no están en este layout (2)').click();
-  await page.locator('.ff').getByLabel('Destreza').fill('ágil');
+  // los campos que el layout no dibuja, en su ventana (botón con el número de campos)
+  await page.getByRole('button', { name: 'Datos que no están en este layout (2)' }).click();
+  await page.getByRole('dialog').locator('.ff').getByLabel('Destreza').fill('ágil');
+  await page.getByRole('dialog').getByRole('button', { name: 'Hecho' }).click();
   await page.waitForTimeout(1200); // se guarda poco después de escribir
   // salir y volver (con el backend en memoria no se puede recargar: vuelve a los datos de ejemplo)
   await go('fichas');
@@ -283,15 +285,18 @@ await check('fichas: exporta a PDF y a imágenes', async () => {
   if (!zip.suggestedFilename().endsWith('.zip')) throw new Error(zip.suggestedFilename());
 });
 
-await check('fichas: notas solo master', async () => {
-  const notes = page.getByLabel('Notas solo master');
-  await notes.fill('Secreto de prueba');
-  await notes.blur();
+await check('fichas: notas solo master en ventana, con aviso si hay nota', async () => {
+  await page.getByRole('button', { name: 'Notas solo master', exact: true }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Notas solo master').fill('Secreto de prueba');
+  await d.getByRole('button', { name: 'Cerrar' }).click(); // la X también guarda
   await page.waitForTimeout(300);
   await go('fichas');
   await page.goto(sheetUrl);
-  await page.getByLabel('Notas solo master').waitFor();
-  if (await page.getByLabel('Notas solo master').inputValue() !== 'Secreto de prueba') throw new Error('no se han guardado');
+  await page.getByRole('button', { name: 'Notas solo master (tiene notas)' }).click();
+  if (await page.getByRole('dialog').getByLabel('Notas solo master').inputValue() !== 'Secreto de prueba') throw new Error('no se han guardado');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
 });
 
 /* ---------- aventuras, partidas y sesiones ---------- */
@@ -345,6 +350,7 @@ await check('partidas: crea la ficha de un jugador y pone las horas previstas de
   const open = page.getByRole('link', { name: /Abrir la ficha de Personaje de Nuevo Prueba/ });
   await open.waitFor();
   partySheetUrl = `${BASE}/${await open.getAttribute('href')}`;
+  if (!partySheetUrl.includes('/partida/')) throw new Error('la ficha no se abre con el layout de la partida');
   await page.locator('.notice', { hasText: 'ficha asignada' }).waitFor({ state: 'detached' });
   await page.getByRole('link', { name: 'Datos de la partida' }).click();
   await fill('Horas previstas de la aventura', '40');
@@ -437,7 +443,7 @@ await check('copia de seguridad: descarga e importación (sin vaciar)', async ()
   await dialog.locator('label.toggle', { hasText: 'Vaciar la web antes de importar' }).click();
   await dialog.getByRole('button', { name: 'Importar', exact: true }).click();
   await dialog.getByText('Hecho.').waitFor({ timeout: 10000 });
-  await dialog.getByRole('button', { name: 'Cerrar' }).click();
+  await dialog.locator('.row.end').getByRole('button', { name: 'Cerrar' }).click();
   // la opción que usa la aventura y faltaba se añade a la lista
   await page.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'nueva-duracion'), null, { timeout: 3000 });
   await go('jugadores');
@@ -489,7 +495,7 @@ if (process.argv.includes('--player')) {
 
   await check('jugadora: solo cambia los campos del jugador y no ve las notas del master', async () => {
     if (await page.locator('.sheet-page input').count()) throw new Error('puede escribir en campos que no son suyos');
-    if (await page.getByText('Notas solo master').count()) throw new Error('ve las notas del master');
+    if (await page.locator('.notes-btn').count()) throw new Error('ve las notas del master');
     await page.locator('.sheet-page [data-ph="Equipo"]').click();
     await page.getByRole('dialog').locator('textarea').fill('- Cuerda\n- Antorcha');
     await page.getByRole('button', { name: 'Hecho' }).click();

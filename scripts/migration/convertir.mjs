@@ -46,6 +46,8 @@ async function fileAsDataUrl(rel) {
   return `data:${mime};base64,${(await readFile(p)).toString('base64')}`;
 }
 const toMin = t => (/^\d{1,2}:\d{2}$/.test(t ?? '') ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
+/** Fecha de creación de la web anterior (se conserva). */
+const created = o => (typeof o?.created_at === 'string' && o.created_at ? { createdAt: o.created_at } : {});
 
 /* ---------- origen ---------- */
 async function findBackup() {
@@ -146,7 +148,7 @@ const game = {
 const players = {};
 const playerNotes = {};
 for (const p of src.players ?? []) {
-  players[p.id] = { name: String(p.name ?? '').trim() || 'Sin nombre', active: p.active !== false };
+  players[p.id] = { name: String(p.name ?? '').trim() || 'Sin nombre', active: p.active !== false, ...created(p) };
   if (p.contact || p.notes) playerNotes[p.id] = { contact: p.contact || '', notes: p.notes || '' };
 }
 const playerByName = new Map(Object.entries(players).map(([id, p]) => [norm(p.name), id]));
@@ -201,14 +203,14 @@ const campaigns = {};
 for (const c of src.campaigns ?? []) {
   const adventureId = `${c.id}-aventura`;
   const hours = num(c.targetHours);
-  adventures[adventureId] = {
+  adventures[adventureId] = { ...created(c),
     gameId, name: c.name || 'Sin nombre', duration: 'campana', origin: 'publicada', source: '', description: '', notes: '',
     ...(hours ? { plannedHours: hours } : {}),
   };
   const members = (c.members ?? []).filter(m => m.playerId && players[m.playerId]).map(m => ({
     playerId: m.playerId, ...(m.characterId && characters[m.characterId] ? { characterId: m.characterId } : {}),
   }));
-  campaigns[c.id] = {
+  campaigns[c.id] = { ...created(c),
     name: c.name || 'Sin nombre', gameId, adventureId, groupId, masterId, members, memberIds: [...new Set(members.map(m => m.playerId))],
     status: CAMPAIGN_STATUS[c.status] ?? 'active', description: c.description || '',
     startDate: c.startDate || '', endDate: c.endDate || '', frequencyDays: num(c.frequency) ?? 0, defaultStartTime: c.defaultStart || '',
@@ -224,12 +226,17 @@ for (const s of src.sessions ?? []) {
   }]));
   const breakMinutes = num(s.breakMin);
   const realHours = num(s.realHours);
-  sessions[s.id] = {
+  sessions[s.id] = { ...created(s),
     campaignId: s.campaignId, memberIds: [...new Set([...camp.memberIds, ...Object.keys(attendance)])],
     date: s.date || '', status: SESSION_STATUS[s.status] ?? 'played', title: s.title || '',
     actualStart: s.actualStart || '', actualEnd: s.actualEnd || '', attendance, notes: s.notes || '',
     ...(breakMinutes != null ? { breakMinutes } : {}), ...(realHours != null ? { realHours } : {}),
   };
+}
+
+// el master que no juega (sin fichas ni sitio como jugador en ninguna partida) no va en el grupo
+if (masterId && !Object.values(characters).some(c => c.playerId === masterId) && !Object.values(campaigns).some(c => c.memberIds.includes(masterId))) {
+  groups[groupId].playerIds = groups[groupId].playerIds.filter(id => id !== masterId);
 }
 
 /* ---------- salida ---------- */

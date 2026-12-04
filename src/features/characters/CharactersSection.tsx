@@ -6,13 +6,14 @@ import { matches } from '@/domain/text';
 import { characters, db, gameById, games, isStaff, loaded, playerName, players } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Avatar, Chip, Empty, Loading, PageHeader } from '@/ui/bits';
+import { Avatar, Chip, Empty, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { run } from '@/ui/feedback';
 import { CharacterPage } from './CharacterPage';
 
 export function CharactersSection() {
-  const id = route.value.id;
-  if (id) return <CharacterPage id={id} />;
+  const { id, rest } = route.value;
+  // #/fichas/<id>/partida/<partida>: abierta desde una partida (con el layout de la partida)
+  if (id) return <CharacterPage id={id} campaignId={rest[0] === 'partida' ? rest[1] : undefined} />;
   return (
     <>
       <PageHeader title="Fichas" sub={isStaff.value ? 'Las fichas de personaje de todos los juegos.' : 'Tus fichas de personaje.'} />
@@ -139,6 +140,7 @@ function NewCharacterDialog({ gameId, onClose }: { gameId: string; onClose: () =
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="nc-title">
+        <ModalClose onClick={onClose} />
       <form class="stack" onSubmit={create}>
         <h2 id="nc-title">Nueva ficha</h2>
         <label class="field-main">

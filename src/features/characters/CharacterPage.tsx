@@ -1,17 +1,17 @@
 /* Una ficha: se rellena sobre su layout (o como formulario si el juego aún no tiene layout).
- * Admin y master lo cambian todo; el jugador, su retrato y los campos editables por el jugador. */
-import { useEffect, useState } from 'preact/hooks';
+ * Admin y master lo cambian todo; el jugador, su retrato y los campos editables por el jugador.
+ * Abierta desde una partida (#/fichas/<id>/partida/<partida>), usa el layout de esa partida. */
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Character, CharacterStatus, FieldDef, Game, WithId } from '@/domain/types';
 import { STATUS, characterLabel, statusLabel } from '@/domain/characters';
 import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { asText } from '@/domain/characters';
-import { campaigns, characterById, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
+import { campaignById, campaigns, characterById, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
 import { campaignLayoutFor } from '@/domain/campaigns';
 import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
-import { TextInput } from '@/ui/form';
+import { Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { SheetPage } from '@/sheet/SheetPage';
 import { MarkdownDialog, SheetStyle, useLayoutImages, useScope, useWidth } from '@/sheet/common';
@@ -19,14 +19,14 @@ import { exportImages, exportPdf, layoutFor, printSheets, type PrintItem } from 
 import { FieldsForm } from './FieldsForm';
 import { usePortrait, useCharacterEditor } from './useCharacterEditor';
 
-export function CharacterPage({ id }: { id: string }) {
+export function CharacterPage({ id, campaignId }: { id: string; campaignId?: string }) {
   if (!loaded.value.characters || !loaded.value.games || !loaded.value.layouts) return <Loading />;
   const c = characterById(id);
   const g = c ? gameById(c.gameId) : null;
   if (!c || !g) {
     return <div class="panel"><Empty icon="sheets" title="Esta ficha no existe o no tienes acceso"><a href={href('fichas')}>Volver a las fichas</a></Empty></div>;
   }
-  return <Sheet key={id} c={c} g={g} />;
+  return <Sheet key={`${id}/${campaignId ?? ''}`} c={c} g={g} campaignId={campaignId} />;
 }
 
 /** Ancho de página cómodo al «Ajustar»: en pantallas anchas, varias páginas una al lado de otra. */
@@ -39,13 +39,14 @@ function fitScale(available: number, pages: number, pageWidth: number): number {
 
 const ZOOMS = [['fit', 'Ajustar'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %']] as const;
 
-function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
+function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string }) {
   const staff = isStaff.value;
   const ed = useCharacterEditor(c, g);
   const { portrait, actions } = usePortrait(c.id);
   const gameLayouts = layoutsOf(g.id);
-  // por defecto, el layout de su partida activa más reciente; si no, el del juego
-  const [layoutId, setLayoutId] = useState(() => campaignLayoutFor(c.id, campaigns.value, sessions.value) ?? '');
+  // desde una partida, el layout de esa partida; si no, el de su partida activa más reciente; si no, el del juego
+  const from = campaignId ? campaignById(campaignId) : null;
+  const [layoutId, setLayoutId] = useState(() => (from ? from.layoutId ?? '' : campaignLayoutFor(c.id, campaigns.value, sessions.value) ?? ''));
   const layout = layoutFor(g, gameLayouts, layoutId);
   const inCampaigns = campaignsWithCharacter(c.id);
   const images = useLayoutImages(layout);
@@ -53,11 +54,17 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
   const [wrapRef, wrapW] = useWidth<HTMLDivElement>();
   const [editing, setEditing] = useState<FieldDef | null>(null);
   const [busy, setBusy] = useState('');
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [restOpen, setRestOpen] = useState(false);
+  const restRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (restOpen) restRef.current?.focus({ preventScroll: true }); }, [restOpen]);
+  const notes = useMasterNotes(staff ? c.id : null);
   const style = effectiveTextStyle(g.textStyle, layout?.textStyle);
   const scope = useScope();
 
+  // campos del juego que este layout no dibuja: se ven y se editan en una ventana aparte
   const placed = new Set(layout?.pages.flatMap(p => p.zones.map(z => z.field)) ?? []);
-  const rest = g.fields.filter(f => !placed.has(f.key));
+  const rest = layout ? g.fields.filter(f => !placed.has(f.key)) : [];
 
   const item = (): PrintItem | null => (layout ? { character: { ...c, values: ed.values }, game: g, layout } : null);
   const exporting = async (what: 'pdf' | 'png') => {
@@ -99,7 +106,7 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
 
   return (
     <>
-      <PageHeader back={href('fichas')} title={characterLabel(c)}
+      <PageHeader back={from && staff ? href('partidas', from.id) : href('fichas')} title={characterLabel(c)}
         chips={<>
           <a href={href('juegos', g.id)}><Chip color={g.color}>{g.shortName || g.name}</Chip></a>
           {c.status !== 'active' && <Chip tone={STATUS.find(s => s.id === c.status)?.tone}>{statusLabel(c.status)}</Chip>}
@@ -147,6 +154,18 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
           </label>
         )}
         <span class="grow" />
+        {rest.length > 0 && (
+          <button type="button" class="icon-btn bar-btn" title={`Datos que no están en este layout (${rest.length})`}
+            aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
+            <Icon name="list" size={18} /><span class="badge-num">{rest.length}</span>
+          </button>
+        )}
+        {staff && (
+          <button type="button" class="icon-btn bar-btn notes-btn" title="Notas solo master" aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`}
+            onClick={() => setNotesOpen(true)}>
+            <Icon name="lock" size={18} />{!!notes && <span class="badge-dot" />}
+          </button>
+        )}
         {layout && (
           <div class="row wrap">
             <select class="input input-sm" aria-label="Zoom" value={zoom} onChange={e => setZoom((e.currentTarget as HTMLSelectElement).value)}>
@@ -163,8 +182,6 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
 
       <SheetStyle style={style} scope={scope} />
-      <div class={`sheet-layout${rest.length > 0 || staff ? ' has-side' : ''}`}>
-      <div class="sheet-main">
       {!layout && (
         <p class="notice">
           {staff
@@ -193,20 +210,28 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
       {layout && !staff && (
         <p class="muted small">Las zonas resaltadas en amarillo son las que puedes cambiar.</p>
       )}
-      </div>
-
-      <aside class="sheet-side">
-      {rest.length > 0 && (
-        <details class="panel sheet-rest" open={!layout}>
-          <summary><h2>{layout ? `Datos que no están en este layout (${rest.length})` : 'Datos de la ficha'}</h2></summary>
-          <FieldsForm fields={rest} values={ed.values} canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
+      {!layout && (
+        <section class="panel">
+          <h2>Datos de la ficha</h2>
+          <FieldsForm fields={g.fields} values={ed.values} canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
             portrait={portrait} portraitActions={actions} canEditPortrait={ed.canEditPortrait} scope={scope} />
-        </details>
+        </section>
       )}
 
-      {staff && <MasterNotes id={c.id} />}
-      </aside>
-      </div>
+      {restOpen && (
+        <div class="modal-bg" onClick={e => { if (e.target === e.currentTarget) setRestOpen(false); }}
+          onKeyDown={e => { if (e.key === 'Escape') setRestOpen(false); }}>
+          <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="rest-title" tabIndex={-1} ref={restRef}>
+            <ModalClose onClick={() => setRestOpen(false)} />
+            <h2 id="rest-title">Datos que no están en este layout</h2>
+            <p class="muted small">Campos del juego que este layout no dibuja. Se guardan mientras escribes.</p>
+            <FieldsForm fields={rest} values={ed.values} canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
+              portrait={portrait} portraitActions={actions} canEditPortrait={ed.canEditPortrait} scope={scope} />
+            <div class="row end"><button type="button" class="btn btn-primary" onClick={() => setRestOpen(false)}>Hecho</button></div>
+          </div>
+        </div>
+      )}
+      {staff && notesOpen && notes !== null && <MasterNotesDialog id={c.id} notes={notes} onClose={() => setNotesOpen(false)} />}
 
       {editing && (
         <MarkdownDialog title={editing.label} value={asText(ed.values[editing.key])} scope={scope}
@@ -216,18 +241,32 @@ function Sheet({ c, g }: { c: WithId<Character>; g: WithId<Game> }) {
   );
 }
 
-/** Notas solo para admin y master (characterNotes: el jugador no puede leerlas). */
-function MasterNotes({ id }: { id: string }) {
+/** Notas solo para admin y master (characterNotes: el jugador no puede leerlas). null = cargando o sin permiso. */
+function useMasterNotes(id: string | null): string | null {
   const [notes, setNotes] = useState<string | null>(null);
-  useEffect(() => db().repos.characterNotes.watchOne(id, d => setNotes(d?.notes ?? ''), e => toast(errorText(e), 'error')), [id]);
+  useEffect(() => (id ? db().repos.characterNotes.watchOne(id, d => setNotes(d?.notes ?? ''), e => toast(errorText(e), 'error')) : undefined), [id]);
+  return notes;
+}
+
+/** Ventana flotante de las notas solo master: se guardan al cerrarla (con «Hecho», la X, Escape o fuera). */
+function MasterNotesDialog({ id, notes, onClose }: { id: string; notes: string; onClose: () => void }) {
+  const [text, setText] = useState(notes);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => { ta.current?.focus(); }, []);
+  const close = () => {
+    if (text !== notes) void run(() => db().repos.characterNotes.set(id, { notes: text }), 'Notas guardadas');
+    onClose();
+  };
   return (
-    <section class="panel panel-secret">
-      <h2><Icon name="lock" size={18} />Notas solo master</h2>
-      <p class="muted small">Solo las ven admin y master; el jugador no puede leerlas.</p>
-      {notes === null ? <Loading /> : (
-        <TextInput multiline rows={4} value={notes} ariaLabel="Notas solo master" placeholder="Secretos, ganchos, lo que el jugador no sabe…"
-          onCommit={v => void run(() => db().repos.characterNotes.set(id, { notes: v }))} />
-      )}
-    </section>
+    <div class="modal-bg" onClick={e => { if (e.target === e.currentTarget) close(); }} onKeyDown={e => { if (e.key === 'Escape') close(); }}>
+      <div class="modal modal-wide modal-secret" role="dialog" aria-modal="true" aria-labelledby="mn-title">
+        <ModalClose onClick={close} />
+        <h2 id="mn-title"><Icon name="lock" size={18} />Notas solo master</h2>
+        <p class="muted small">Solo las ven admin y master; el jugador no puede leerlas.</p>
+        <textarea ref={ta} class="input" rows={12} value={text} aria-label="Notas solo master"
+          placeholder="Secretos, ganchos, lo que el jugador no sabe…" onInput={e => setText((e.currentTarget as HTMLTextAreaElement).value)} />
+        <div class="row end"><button type="button" class="btn btn-primary" onClick={close}>Hecho</button></div>
+      </div>
+    </div>
   );
 }

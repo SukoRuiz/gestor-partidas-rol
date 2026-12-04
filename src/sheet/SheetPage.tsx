@@ -12,6 +12,7 @@ import { alignOf, autoFontSize, fieldOf, tableCells, type Cell } from '@/domain/
 import { asBool, asRows, asText, setCell, stepsTotal } from '@/domain/characters';
 import { renderMarkdown } from '@/domain/markdown';
 import { fitBox, fitLine, onFontsReady } from './fit';
+import { Icon, type IconName } from '@/ui/Icon';
 
 export type SheetMode = 'edit' | 'view' | 'print';
 
@@ -106,7 +107,7 @@ function ZoneView(p: ZoneProps) {
       // un texto largo de varias líneas dibujado en una línea: solo se ve la primera (se edita donde se vea entero)
       return editable && !text.includes('\n')
         ? <LineInput z={z} cls={cls} title={title} text={text} label={field.label}
-            placeholder={field.label} numeric={field.kind === 'number'} onInput={set} />
+            numeric={field.kind === 'number'} onInput={set} />
         : <Line z={z} cls={cls} title={title} text={text.split('\n')[0]!} />;
     }
   }
@@ -167,7 +168,7 @@ function Steps(p: ZoneProps & { cls: string; title: string; editable: boolean; t
   const style = { ...rect(p.z), textAlign: alignOf(p.z) };
   return p.editable
     ? <textarea ref={ref} class={p.cls} style={style} title={title} aria-label={p.field.label} value={p.text} wrap="off" spellcheck={false}
-        placeholder="10&#10;+4" onInput={e => p.set((e.currentTarget as HTMLTextAreaElement).value)} />
+        onInput={e => p.set((e.currentTarget as HTMLTextAreaElement).value)} />
     : <div ref={ref} class={p.cls} style={style} title={title}>{p.text}</div>;
 }
 
@@ -184,15 +185,28 @@ function naturalSize(src: string): Promise<{ w: number; h: number }> {
   });
 }
 
+const ALIGN_X: { v: number; icon: IconName; label: string }[] = [
+  { v: 0, icon: 'alignLeft', label: 'Alinear a la izquierda' },
+  { v: 50, icon: 'alignCenterH', label: 'Centrar en horizontal' },
+  { v: 100, icon: 'alignRight', label: 'Alinear a la derecha' },
+];
+const ALIGN_Y: { v: number; icon: IconName; label: string }[] = [
+  { v: 0, icon: 'alignTop', label: 'Alinear arriba' },
+  { v: 50, icon: 'alignMiddle', label: 'Centrar en vertical' },
+  { v: 100, icon: 'alignBottom', label: 'Alinear abajo' },
+];
+
 function PortraitZone(p: ZoneProps & { cls: string; title: string; editable: boolean }) {
   const pr = p.portrait;
   const a = p.portraitActions;
   const cover = pr?.fit !== 'contain';
+  const x = pr?.x ?? 50, y = pr?.y ?? 50;
   const style = {
     ...rect(p.z),
     backgroundImage: pr?.image ? `url("${pr.image}")` : undefined,
     backgroundSize: cover ? 'cover' : 'contain',
-    backgroundPosition: cover ? `${pr?.x ?? 50}% ${pr?.y ?? 50}%` : '50% 50%',
+    backgroundPosition: `${x}% ${y}%`,
+    backgroundRepeat: 'no-repeat', // una sola vez aunque sobre sitio (vista entera)
   };
   if (!p.editable || !a) return <div class={p.cls} style={style} title={p.title} />;
 
@@ -237,9 +251,22 @@ function PortraitZone(p: ZoneProps & { cls: string; title: string; editable: boo
       {!pr?.image && <button type="button" class="z-portrait-empty" onClick={a.load}>Pulsa o arrastra aquí una imagen</button>}
       {pr?.image && (
         <div class="z-portrait-ctrl">
-          <button type="button" onClick={a.load}>Cambiar</button>
-          <button type="button" onClick={() => a.set({ fit: cover ? 'contain' : 'cover' })}>{cover ? 'Ver entera' : 'Rellenar'}</button>
-          <button type="button" onClick={a.remove}>Quitar</button>
+          <div class="z-portrait-row">
+            {ALIGN_X.map(o => (
+              <button key={o.icon} type="button" class={`z-portrait-ico${x === o.v ? ' on' : ''}`} title={o.label} aria-label={o.label}
+                aria-pressed={x === o.v} onClick={() => a.set({ x: o.v })}><Icon name={o.icon} size={18} /></button>
+            ))}
+            <span class="z-portrait-sep" />
+            {ALIGN_Y.map(o => (
+              <button key={o.icon} type="button" class={`z-portrait-ico${y === o.v ? ' on' : ''}`} title={o.label} aria-label={o.label}
+                aria-pressed={y === o.v} onClick={() => a.set({ y: o.v })}><Icon name={o.icon} size={18} /></button>
+            ))}
+          </div>
+          <div class="z-portrait-row">
+            <button type="button" onClick={a.load}>Cambiar</button>
+            <button type="button" onClick={() => a.set({ fit: cover ? 'contain' : 'cover' })}>{cover ? 'Ver entera' : 'Rellenar'}</button>
+            <button type="button" onClick={a.remove}>Quitar</button>
+          </div>
         </div>
       )}
     </div>

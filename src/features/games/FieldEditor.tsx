@@ -7,7 +7,7 @@ import {
   parseBulkFields, renameGroup,
 } from '@/domain/fields';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton } from '@/ui/bits';
+import { Chip, Empty, IconButton, ModalClose } from '@/ui/bits';
 import { Field, Select, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, run, toast } from '@/ui/feedback';
 
@@ -199,6 +199,7 @@ function BulkDialog({ fields, groups, onAdd, onClose }: {
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
+        <ModalClose onClick={onClose} />
         <h2 id="bulk-title">Añadir varios campos</h2>
         <p class="muted">
           Un campo por línea. Para darle otro tipo, añade <b>| tipo</b> al final: <code>Fuerza | número</code>.

@@ -6,6 +6,7 @@ import { fmtDate } from '@/domain/time';
 import { COLLECTIONS } from '@/data/types';
 import { players, users } from '@/app/state';
 import { pickFile } from '@/lib/files';
+import { ModalClose } from '@/ui/bits';
 import { Icon } from '@/ui/Icon';
 import { Toggle } from '@/ui/form';
 import { errorText, toast } from '@/ui/feedback';
@@ -89,6 +90,7 @@ function ImportDialog({ backup, onClose }: { backup: Backup; onClose: () => void
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="imp-title">
+        <ModalClose onClick={close} disabled={running} />
         <form class="stack" onSubmit={go}>
           <h2 id="imp-title">Importar copia de seguridad</h2>
           <p class="small">

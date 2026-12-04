@@ -244,7 +244,7 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
           {c.members.map(m => {
             const ch = m.characterId ? characterById(m.characterId) : null;
             return (
-              <a key={m.playerId} class="item" href={ch ? href('fichas', ch.id) : href('jugadores', m.playerId)}>
+              <a key={m.playerId} class="item" href={ch ? href('fichas', ch.id, 'partida', c.id) : href('jugadores', m.playerId)}>
                 <Avatar name={ch ? characterLabel(ch) : playerName(m.playerId)} color={ch && ch.status !== 'active' ? '#3a2430' : 'var(--c-wood)'} />
                 <span class="item-text">
                   <b>{ch ? characterLabel(ch) : <span class="muted">Sin ficha</span>}</b>
@@ -324,7 +324,7 @@ function MembersTab({ c }: { c: WithId<Campaign> }) {
                   {g && <option value={NEW_CHAR}>+ Nueva ficha…</option>}
                 </select>
               ) : <span>{cur ? characterLabel(cur) : <span class="muted">Sin ficha</span>}</span>}
-              {cur ? <a class="icon-btn" href={href('fichas', cur.id)} title="Abrir la ficha" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a> : <span class="icon-btn" />}
+              {cur ? <a class="icon-btn" href={href('fichas', cur.id, 'partida', c.id)} title="Abrir la ficha" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a> : <span class="icon-btn" />}
               {staff && <IconButton icon="close" label={`Quitar a ${playerName(m.playerId)} de la partida`} onClick={() => void removeMember(i)} />}
             </div>
           );

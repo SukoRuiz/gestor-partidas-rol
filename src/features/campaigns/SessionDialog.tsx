@@ -9,7 +9,8 @@ import { byName } from '@/domain/text';
 import { characterById, characters, db, playerName, players, sessionsOf } from '@/app/state';
 import type { Data } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { IconButton } from '@/ui/bits';
+import { href } from '@/app/router';
+import { IconButton, ModalClose } from '@/ui/bits';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
 import { saveSession } from './ops';
 
@@ -68,6 +69,7 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="ss-title">
+        <ModalClose onClick={onClose} />
         <form class="stack" onSubmit={save}>
           <h2 id="ss-title">{session ? `Sesión ${num ?? ''}`.trim() : 'Nueva sesión'} <span class="muted small">· {c.name}</span></h2>
           <div class="form">
@@ -126,6 +128,11 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
                       {mine.map(ch => <option key={ch.id} value={ch.id}>{characterLabel(ch)}</option>)}
                       {a.characterId && !mine.some(ch => ch.id === a.characterId) && <option value={a.characterId}>{cur ? characterLabel(cur) : '(ficha borrada)'}</option>}
                     </select>
+                    {cur ? (
+                      // en otra pestaña: así no se pierde lo que se está apuntando en la sesión
+                      <a class="icon-btn" href={href('fichas', cur.id, 'partida', c.id)} target="_blank" rel="noopener"
+                        title="Abrir la ficha (en otra pestaña)" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a>
+                    ) : <span class="icon-btn" />}
                     <IconButton icon="close" label={`Quitar a ${playerName(pid)} de esta sesión`} onClick={() => removeAtt(pid)} />
                   </div>
                 );

@@ -43,17 +43,20 @@
 .md blockquote { padding-left: .5em; border-left: 2px solid currentColor; }
 .md hr { border: 0; border-top: 1px solid #8a7f74; margin: .25em 0; }
 .md code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
-.sheet-inner .md.empty::before { content: attr(data-ph); opacity: .4; font-style: italic; }
 
 /* retrato */
-.sheet-inner .z-portrait { background-repeat: no-repeat; padding: 0; }
+.sheet-inner .z-portrait { padding: 0; }
 .z-portrait-ed.can-pan { cursor: grab; }
 .z-portrait-ed.empty { outline: 2px dashed rgb(0 0 0 / 25%); outline-offset: -4px; }
 .z-portrait-empty {
   position: absolute; inset: 0; width: 100%; border: 0; background: rgb(255 255 255 / 55%); color: #444;
   font: inherit; font-size: 18px; cursor: pointer; padding: 10px;
 }
-.z-portrait-ctrl { position: absolute; left: 6px; right: 6px; bottom: 6px; display: none; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.z-portrait-ctrl { position: absolute; left: 6px; right: 6px; bottom: 6px; display: none; flex-direction: column; align-items: center; gap: 4px; }
+.z-portrait-row { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.z-portrait-sep { width: 6px; }
+.z-portrait-ctrl .z-portrait-ico { display: grid; place-items: center; padding: 5px; }
+.z-portrait-ctrl .z-portrait-ico.on { background: #d9a400; color: #1d1a16; }
 .z-portrait-ed:hover .z-portrait-ctrl, .z-portrait-ed:focus-within .z-portrait-ctrl { display: flex; }
 .z-portrait-ctrl button {
   font: 600 15px/1 'Nunito Sans Variable', sans-serif; padding: 6px 10px; border-radius: 6px; border: 0;
@@ -61,18 +64,18 @@
 }
 
 /* pantalla: qué se puede rellenar y qué no se imprime */
-.sheet-edit .z-ed { background: rgb(255 236 150 / 22%); }
-.sheet-edit .z-ed:hover { background: rgb(255 226 110 / 38%); }
-.sheet-edit .z-ed:focus, .sheet-edit .z-ed:focus-visible { outline: 2px solid #d9a400; outline-offset: 0; background: rgb(255 240 170 / 55%); }
+.sheet-edit .z-ed { background-color: rgb(255 236 150 / 22%); }
+.sheet-edit .z-ed:hover { background-color: rgb(255 226 110 / 38%); }
+.sheet-edit .z-ed:focus, .sheet-edit .z-ed:focus-visible { outline: 2px solid #d9a400; outline-offset: 0; background-color: rgb(255 240 170 / 55%); }
 .sheet-edit .z-table-frame { outline: 1px dashed rgb(0 0 0 / 18%); pointer-events: none; }
 .sheet-edit .z-np, .sheet-view .z-np { outline: 1px dashed rgb(40 90 200 / 55%); outline-offset: -1px; }
 
 /* ---------- editor de textos largos ---------- */
 .md-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.md-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 280px; }
-.md-src { min-height: 280px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 1.45; }
+.md-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; height: min(62vh, 760px); }
+.md-src { height: 100%; resize: none; font-family: ui-monospace, Consolas, monospace; font-size: 14px; line-height: 1.45; }
 .md-preview {
-  background: #fff; color: #1d1a16; border-radius: var(--r-md); padding: 10px 12px; overflow: auto; max-height: 50vh;
+  background: #fff; color: #1d1a16; border-radius: var(--r-md); padding: 10px 12px; overflow: auto;
   font-family: 'Nunito Sans Variable', sans-serif; font-size: 15px; line-height: 1.3;
 }
-@media (max-width: 700px) { .md-split { grid-template-columns: 1fr; } .md-src { min-height: 180px; } }
+@media (max-width: 700px) { .md-split { grid-template-columns: 1fr; height: auto; } .md-src { height: 40vh; } .md-preview { max-height: 30vh; } }

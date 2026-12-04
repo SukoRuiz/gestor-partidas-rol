@@ -1,5 +1,6 @@
 /* Piezas pequeñas de interfaz. */
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { initials } from '@/domain/text';
 import { Icon, type IconName } from './Icon';
 
@@ -37,6 +38,33 @@ export function IconButton({ icon, label, onClick, disabled, danger }: {
     <button type="button" class={`icon-btn ${danger ? 'icon-btn-danger' : ''}`} title={label} aria-label={label}
       disabled={disabled} onClick={onClick}>
       <Icon name={icon} size={18} />
+    </button>
+  );
+}
+
+/**
+ * X para cerrar una ventana (arriba a la derecha). También cierra con Escape cuando el foco está fuera
+ * de la ventana (p. ej. en el botón que la abrió); dentro, ya lo hace la propia ventana.
+ */
+export function ModalClose({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const latest = useRef({ onClick, disabled });
+  latest.current = { onClick, disabled };
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || latest.current.disabled) return;
+      const modal = ref.current?.closest('.modal');
+      const bg = modal?.parentElement;
+      if (!modal || !bg || bg.contains(e.target as Node)) return;
+      const all = document.querySelectorAll('.modal');
+      if (all[all.length - 1] === modal) latest.current.onClick(); // solo la de encima
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <button ref={ref} type="button" class="icon-btn modal-x" title="Cerrar" aria-label="Cerrar" disabled={disabled} onClick={onClick}>
+      <Icon name="close" size={20} />
     </button>
   );
 }

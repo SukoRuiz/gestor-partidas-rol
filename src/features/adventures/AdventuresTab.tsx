@@ -7,7 +7,7 @@ import { adventures, db, lists } from '@/app/state';
 import { href } from '@/app/router';
 import type { Data } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty } from '@/ui/bits';
+import { Chip, Empty, ModalClose } from '@/ui/bits';
 import { confirmDialog, done, run } from '@/ui/feedback';
 import { campaignsOfAdventure } from '@/features/campaigns/ops';
 
@@ -88,6 +88,7 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="adv-title">
+        <ModalClose onClick={onClose} />
         <form class="stack" onSubmit={save}>
           <h2 id="adv-title">{adventure ? 'Aventura' : 'Nueva aventura'} <span class="muted small">· {game.name}</span></h2>
           <div class="form">

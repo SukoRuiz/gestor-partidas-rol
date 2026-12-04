@@ -11,7 +11,7 @@ import {
 import { href, navigate, route } from '@/app/router';
 import type { BatchOp } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, Loading, PageHeader } from '@/ui/bits';
+import { Chip, Empty, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { done } from '@/ui/feedback';
 import { CampaignPage } from './CampaignPage';
 import { defaultMaster, masterOptions } from './masters';
@@ -188,6 +188,7 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="ncp-title">
+        <ModalClose onClick={onClose} />
         <form class="stack" onSubmit={create}>
           <h2 id="ncp-title">Nueva partida</h2>
           <div class="form">

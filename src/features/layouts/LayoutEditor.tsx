@@ -12,7 +12,7 @@ import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { characters, db, layoutById, loaded, playerName } from '@/app/state';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { Tabs } from '@/ui/Tabs';
 import { Toggle } from '@/ui/form';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
@@ -353,6 +353,7 @@ function Editor({ game, remote }: { game: WithId<Game>; remote: L }) {
       {styleOpen && (
         <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') setStyleOpen(false); }}>
           <div class="modal modal-xl" role="dialog" aria-modal="true" aria-labelledby="ly-style-title">
+            <ModalClose onClick={() => setStyleOpen(false)} />
             <h2 id="ly-style-title">Estilo de texto de este layout</h2>
             <p class="muted">Solo cambia lo que quieras distinto del estilo del juego; lo demás se hereda.</p>
             <StyleEditor value={l.textStyle} inherited={effectiveTextStyle(game.textStyle)} inheritFrom="del estilo del juego"

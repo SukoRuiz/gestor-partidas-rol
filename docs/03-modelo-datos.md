@@ -116,7 +116,7 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 
 - Mapa plano a propósito: las reglas de seguridad pueden comprobar *qué claves* cambia un jugador y
   compararlas con los campos `playerEditable` del juego.
-- `portraits/{id}`: `{ image, fit, x, y }` (JPEG comprimido; `fit` `cover` = rellenar la zona con encuadre `x`/`y` en %, `contain` = verla entera) aparte, para que las listas carguen rápido. Lo puede cambiar el jugador dueño de la ficha.
+- `portraits/{id}`: `{ image, fit, x, y }` (JPEG comprimido; `fit` `cover` = rellenar la zona, `contain` = verla entera; `x`/`y` en % = encuadre o alineación: 0 izquierda/arriba, 50 centro, 100 derecha/abajo) aparte, para que las listas carguen rápido. Lo puede cambiar el jugador dueño de la ficha.
 - Cada cambio de valor se guarda por su ruta (`values.clave`), así dos personas pueden tocar campos distintos a la vez sin pisarse.
 - `characterNotes/{id}`: `{ notes }` (Markdown). **Solo master.**
 

@@ -7,6 +7,7 @@ import { textStyleCss } from '@/domain/textStyle';
 import { continueList, prefixLines, renderMarkdown, wrapSelection, type TextEdit } from '@/domain/markdown';
 import { db } from '@/app/state';
 import { errorText, toast } from '@/ui/feedback';
+import { ModalClose } from '@/ui/bits';
 
 /** Clase CSS única para limitar el estilo de texto a una ficha. */
 export function useScope(): string {
@@ -101,7 +102,8 @@ export function MarkdownDialog({ title, value, onChange, onClose, scope }: {
   };
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <div class="modal modal-wide md-dialog" role="dialog" aria-modal="true" aria-labelledby="md-title">
+      <div class="modal modal-xl md-dialog" role="dialog" aria-modal="true" aria-labelledby="md-title">
+        <ModalClose onClick={onClose} />
         <h2 id="md-title">{title}</h2>
         <div class="md-tools" role="toolbar" aria-label="Formato">
           {TOOLS.map(t => (
