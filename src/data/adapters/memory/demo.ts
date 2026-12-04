@@ -76,7 +76,7 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
     campaigns: {
       'demo-cp1': {
         name: 'La Cripta Hundida', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
-        members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c3' }], memberIds: ['demo-p1', 'demo-p2'],
+        members: [{ playerId: 'demo-p1', characterId: 'demo-c1', characterName: 'Aldara' }, { playerId: 'demo-p2', characterId: 'demo-c3', characterName: 'Cael' }], memberIds: ['demo-p1', 'demo-p2'],
         layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.',
         frequencyDays: 7, defaultStartTime: '18:00',
       },

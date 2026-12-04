@@ -46,6 +46,11 @@ export const gameById = (id: string) => games.value.find(g => g.id === id) ?? nu
 export const playerById = (id: string) => players.value.find(p => p.id === id) ?? null;
 export const groupById = (id: string) => groups.value.find(g => g.id === id) ?? null;
 export const playerName = (id: string) => playerById(id)?.name ?? 'Jugador desconocido';
+/** Nombre que se muestra del usuario: el de su jugador vinculado; si no tiene, el de su cuenta de Google. */
+export const myName = computed(() => {
+  const pid = me.value?.playerId;
+  return (pid ? playerById(pid)?.name : '') || authUser.value?.name || '';
+});
 export const layoutById = (id: string) => layouts.value.find(l => l.id === id) ?? null;
 export const layoutsOf = (gameId: string) => layouts.value.filter(l => l.gameId === gameId);
 export const characterById = (id: string) => characters.value.find(c => c.id === id) ?? null;

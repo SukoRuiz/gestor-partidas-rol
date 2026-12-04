@@ -11,11 +11,11 @@ import { fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, fmtRelativeDay,
 import { STATUS } from '@/domain/characters';
 import { byName } from '@/domain/text';
 import {
-  adventureById, adventures, campaignById, campaigns, characters, gameById, games, groupById, groups, loaded, playerName, players, sessions,
+  adventureById, adventures, campaignById, campaigns, characters, gameById, games, groupById, groups, isStaff, loaded, me, playerName, players, sessions,
 } from '@/app/state';
 import { href, route } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, Loading, PageHeader } from '@/ui/bits';
+import { Chip, Empty, Loading, MaybeLink, PageHeader } from '@/ui/bits';
 import { ColumnChart, Legend, MeterList, ProgressChart, SegBar } from '@/ui/charts';
 
 /** Enlaces directos: #/estadisticas/juego/<id>, …/grupo/<id>, …/jugador/<id>… */
@@ -30,8 +30,10 @@ export function StatsSection() {
   const initial: StatsScope = key ? { [key]: r.rest[0] } : {};
   return (
     <>
-      <PageHeader title="Estadísticas" sub="Horas, sesiones, asistencia y ritmo. Elige qué mirar con los filtros." />
-      <StatsPanel key={`${r.id ?? ''}/${r.rest[0] ?? ''}`} initial={initial} />
+      <PageHeader title={isStaff.value ? 'Estadísticas' : 'Tus estadísticas'}
+        sub={isStaff.value ? 'Horas, sesiones, asistencia y ritmo. Elige qué mirar con los filtros.' : 'Tus horas, sesiones y asistencia en las partidas en las que juegas.'} />
+      <StatsPanel key={`${r.id ?? ''}/${r.rest[0] ?? ''}`} initial={initial}
+        fixed={!isStaff.value && me.value?.playerId ? { playerId: me.value.playerId } : undefined} />
     </>
   );
 }
@@ -55,7 +57,8 @@ export function StatsPanel({ fixed = {}, initial = {} }: { fixed?: StatsScope; i
     }
     return next;
   });
-  const shown = (k: keyof StatsScope) => !fixed[k];
+  // el jugador no filtra por grupo ni master (y el jugador es él)
+  const shown = (k: keyof StatsScope) => !fixed[k] && (isStaff.value || (k !== 'groupId' && k !== 'masterId'));
 
   // opciones de los filtros, acotadas por lo ya elegido
   const cs = campaigns.value.filter(c => (!scope.gameId || c.gameId === scope.gameId) && (!scope.groupId || c.groupId === scope.groupId));
@@ -131,7 +134,7 @@ function StatsView({ scope }: { scope: StatsScope }) {
       {cs.length > 1 && <CampaignTable cs={cs} ss={ss} />}
       {!scope.gameId && <Breakdown title="Por juego" icon="games" rows={breakdown(cs, ss, c => c.gameId)} name={k => gameById(k)?.name ?? '(juego borrado)'} link={k => statsHref('juego', k)} />}
       {!scope.adventureId && !one && <Breakdown title="Por aventura" icon="campaigns" rows={breakdown(cs, ss, c => c.adventureId)} name={k => adventureById(k)?.name ?? '(aventura borrada)'} link={k => statsHref('aventura', k)} />}
-      {!scope.groupId && !one && <Breakdown title="Por grupo" icon="groups" rows={breakdown(cs, ss, c => c.groupId)} name={k => (k ? groupById(k)?.name ?? '(grupo borrado)' : 'Sin grupo')} link={k => (k ? statsHref('grupo', k) : undefined)} />}
+      {!scope.groupId && !one && <Breakdown title="Por grupo" icon="groups" rows={breakdown(cs, ss, c => c.groupId)} name={k => (k ? groupById(k)?.name ?? '(grupo borrado)' : 'Sin grupo')} link={k => (k && isStaff.value ? statsHref('grupo', k) : undefined)} />}
       {!one && <MastersTable cs={cs} ss={ss} />}
       <PlayersTable ss={ss} highlight={scope.playerId} />
       <PlayerGameTable ss={ss} cmap={cmap} />
@@ -232,7 +235,7 @@ function AttendancePanel({ ss }: { ss: Session[] }) {
       <h2><Icon name="players" />Asistencia por jugador</h2>
       <p class="muted small" style={{ marginTop: '0' }}>Sesiones a las que vino, sobre las que estaba convocado.</p>
       {rows.length ? <MeterList rows={rows.map(e => ({
-        key: e.playerId, label: <a href={href('jugadores', e.playerId)}>{playerName(e.playerId)}</a>, value: e.pct,
+        key: e.playerId, label: <MaybeLink to={isStaff.value ? href('jugadores', e.playerId) : null}>{playerName(e.playerId)}</MaybeLink>, value: e.pct,
         text: `${fmtPct(e.pct)} · ${e.pres}/${e.conv}`, title: `${fmtHours(e.real)} jugadas`,
       }))} /> : <p class="muted">Sin sesiones jugadas.</p>}
     </section>
@@ -355,7 +358,7 @@ function MastersTable({ cs, ss }: { cs: WithId<Campaign>[]; ss: Session[] }) {
             {rows.map((r, i) => (
               <tr key={r.masterId}>
                 <td class="muted">{i + 1}</td>
-                <td><a href={statsHref('master', r.masterId)}><b>{playerName(r.masterId)}</b></a></td>
+                <td><MaybeLink to={isStaff.value ? statsHref('master', r.masterId) : null}><b>{playerName(r.masterId)}</b></MaybeLink></td>
                 <td class="num">{r.campaigns}{r.active ? <span class="muted small"> ({r.active} activa{r.active === 1 ? '' : 's'})</span> : ''}</td>
                 <td class="num">{r.finished}</td>
                 <td class="num">{r.played}</td>
@@ -383,7 +386,7 @@ function PlayersTable({ ss, highlight }: { ss: Session[]; highlight?: string }) 
           <tbody>
             {rows.map(e => (
               <tr key={e.playerId} class={e.playerId === highlight ? 'row-on' : ''}>
-                <td><a href={statsHref('jugador', e.playerId)}><b>{playerName(e.playerId)}</b></a></td>
+                <td><MaybeLink to={isStaff.value ? statsHref('jugador', e.playerId) : null}><b>{playerName(e.playerId)}</b></MaybeLink></td>
                 <td class="num">{e.conv}</td><td class="num">{e.pres}</td><td class="num">{e.conv - e.pres}</td>
                 <td class="num">{fmtPct(e.pct)}</td><td class="num">{fmtHours(e.real)}</td>
                 <td class="hide-sm nowrap">{e.last ? fmtDay(e.last) : '—'}</td>

@@ -310,3 +310,31 @@ export function campaignLayoutFor(characterId: string, campaigns: WithId<Campaig
 export function campaignPeriod(c: Pick<Campaign, 'status'>, sum: Pick<Summary, 'first' | 'last'>): { start: string | null; end: string | null } {
   return { start: sum.first, end: c.status === 'finished' ? sum.last : null };
 }
+
+/**
+ * Jugadores de una partida con la copia del nombre de su personaje al día (sin claves vacías: la base de
+ * datos no admite `undefined`). `nameOf` devuelve null si la ficha ya no existe.
+ */
+export function withCharacterNames(members: CampaignMember[], nameOf: (characterId: string) => string | null): CampaignMember[] {
+  return members.map(m => {
+    const out: CampaignMember = { playerId: m.playerId };
+    if (m.characterId) {
+      out.characterId = m.characterId;
+      const n = nameOf(m.characterId);
+      if (n) out.characterName = n;
+    }
+    return out;
+  });
+}
+
+/** Partidas cuya copia de nombres de personaje no está al día, con sus jugadores ya corregidos. */
+export function memberNameUpdates<C extends Pick<Campaign, 'members'> & { id: string }>(
+  cs: C[], nameOf: (characterId: string) => string | null,
+): { id: string; members: CampaignMember[] }[] {
+  const out: { id: string; members: CampaignMember[] }[] = [];
+  for (const c of cs) {
+    const members = withCharacterNames(c.members, nameOf);
+    if (members.some((m, i) => m.characterName !== c.members[i]?.characterName)) out.push({ id: c.id, members });
+  }
+  return out;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Campaign, Session, WithId } from './types';
 import {
+  memberNameUpdates, withCharacterNames,
   byPlayer, campaignLayoutFor, frequencyLabel, lastAndNext, memberIdsOf, newCampaign, newSession, numberSessions,
   progress, realMin, sessionMemberIds, sortCampaigns, suggestCharacter, summarize,
 } from './campaigns';
@@ -150,5 +151,23 @@ describe('partidas', () => {
     const ss = [sess({ campaignId: 'old', date: '2026-01-01' }), sess({ campaignId: 'new', date: '2026-02-01' }), sess({ campaignId: 'fin', date: '2026-03-01' })];
     expect(campaignLayoutFor('ch', cs, ss)).toBe('L2');
     expect(campaignLayoutFor('otro', cs, ss)).toBeUndefined();
+  });
+});
+
+describe('nombre del personaje en la partida', () => {
+  const names: Record<string, string> = { ch1: 'Heroína', ch2: 'Bribón' };
+  const nameOf = (id: string) => names[id] ?? null;
+  it('copia el nombre y no deja claves vacías', () => {
+    expect(withCharacterNames([{ playerId: 'p1', characterId: 'ch1' }, { playerId: 'p2' }, { playerId: 'p3', characterId: 'borrada', characterName: 'Vieja' }], nameOf))
+      .toEqual([{ playerId: 'p1', characterId: 'ch1', characterName: 'Heroína' }, { playerId: 'p2' }, { playerId: 'p3', characterId: 'borrada' }]);
+  });
+  it('solo propone las partidas que han cambiado', () => {
+    const cs = [
+      { id: 'a', members: [{ playerId: 'p1', characterId: 'ch1', characterName: 'Heroína' }] },
+      { id: 'b', members: [{ playerId: 'p2', characterId: 'ch2', characterName: 'Antiguo' }, { playerId: 'p3' }] },
+      { id: 'c', members: [{ playerId: 'p1', characterId: 'ch1' }] },
+    ];
+    expect(memberNameUpdates(cs, nameOf).map(u => u.id)).toEqual(['b', 'c']);
+    expect(memberNameUpdates(cs, nameOf)[0]!.members[0]!.characterName).toBe('Bribón');
   });
 });

@@ -1,13 +1,14 @@
 /* Operaciones de partidas y sesiones que tocan varios documentos a la vez (en lote). */
 import type { Attendance, Campaign, CampaignMember, Session, WithId } from '@/domain/types';
-import { memberIdsOf, sessionMemberIds } from '@/domain/campaigns';
+import { memberIdsOf, sessionMemberIds, withCharacterNames } from '@/domain/campaigns';
+import { characterLabel } from '@/domain/characters';
 import type { BatchOp, Data } from '@/data';
-import { campaigns, db, sessions, sessionsOf } from '@/app/state';
+import { campaigns, characterById, db, sessions, sessionsOf } from '@/app/state';
 
 /** Guarda los jugadores de una partida y pone al día los permisos de sus sesiones. */
 export async function saveMembers(c: WithId<Campaign>, members: CampaignMember[]): Promise<void> {
   const memberIds = memberIdsOf(members);
-  const ops: BatchOp[] = [{ op: 'update', col: 'campaigns', id: c.id, data: { members: members.map(cleanMember), memberIds } }];
+  const ops: BatchOp[] = [{ op: 'update', col: 'campaigns', id: c.id, data: { members: withNames(members), memberIds } }];
   for (const s of sessionsOf(c.id)) {
     const ids = sessionMemberIds({ memberIds }, s.attendance);
     if (!sameSet(ids, s.memberIds)) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { memberIds: ids } });
@@ -55,5 +56,6 @@ export const sessionsWithPlayer = (playerId: string) => sessions.value.filter(s 
 export const campaignsWithCharacter = (characterId: string) =>
   campaigns.value.filter(c => c.members.some(m => m.characterId === characterId));
 
-const cleanMember = (m: CampaignMember): CampaignMember => (m.characterId ? { playerId: m.playerId, characterId: m.characterId } : { playerId: m.playerId });
+/** Los jugadores, limpios y con la copia del nombre de su personaje. */
+export const withNames = (members: CampaignMember[]) => withCharacterNames(members, id => { const ch = characterById(id); return ch ? characterLabel(ch) : null; });
 const sameSet = (a: string[], b: string[] = []) => a.length === b.length && a.every(x => b.includes(x));

@@ -225,6 +225,11 @@ export interface CampaignMember {
   playerId: string;
   /** Su personaje en la partida (del mismo juego); vacío si aún no tiene. */
   characterId?: string;
+  /**
+   * Copia del nombre de ese personaje, para que los demás jugadores de la partida lo vean sin poder leer
+   * su ficha. La mantiene al día la app (al guardar los jugadores y al entrar un admin o master).
+   */
+  characterName?: string;
 }
 
 /** campaigns/{id}: una partida = una aventura jugada por un grupo. */

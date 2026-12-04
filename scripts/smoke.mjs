@@ -504,7 +504,16 @@ if (process.argv.includes('--player')) {
     await popup.getByLabel('Email').fill('jugadora@demo.local');
     await popup.getByLabel('Display name').fill('Jugadora Demo');
     await popup.getByRole('button', { name: /Sign in with Google/ }).click();
-    await expectText('Jugadora Demo');
+    // arriba sale el nombre de su jugador, no el de la cuenta de Google
+    await page.locator('.user-btn', { hasText: 'Marta Ejemplo' }).waitFor();
+  });
+
+  await check('jugadora: su inicio con sesiones, fichas, partidas y cifras', async () => {
+    await expectText('Hola, Marta');
+    await page.getByRole('heading', { name: 'Tus fichas' }).waitFor();
+    await page.getByRole('heading', { name: 'Tus partidas activas' }).waitFor();
+    await page.locator('.clist').getByRole('link', { name: /Heroína/ }).waitFor();
+    await expectText('Sesiones jugadas');
   });
 
   await check('jugadora: solo ve su ficha', async () => {
@@ -534,9 +543,28 @@ if (process.argv.includes('--player')) {
   });
 
   await check('jugadora: no ve las secciones de admin y master', async () => {
-    for (const name of ['Juegos', 'Grupos', 'Usuarios', 'Ajustes']) {
+    for (const name of ['Juegos', 'Grupos', 'Jugadores', 'Usuarios', 'Ajustes']) {
       if (await page.locator('.rail').getByRole('link', { name, exact: true }).count()) throw new Error(`ve «${name}»`);
     }
+  });
+
+  await check('jugadora: ve su partida con los personajes de los demás (sin abrir sus fichas)', async () => {
+    await page.locator('.rail').getByRole('link', { name: 'Partidas', exact: true }).click();
+    await page.getByRole('link', { name: /Partida de ejemplo/ }).click();
+    await page.waitForURL(/#\/partidas\/demo-cp1$/);
+    const mesa = page.locator('.items-one');
+    await mesa.getByText('Otro personaje').waitFor();
+    await mesa.getByText('Jordi Prueba').first().waitFor();
+    if (await mesa.locator('a.item', { hasText: 'Otro personaje' }).count()) throw new Error('enlaza la ficha de otro');
+    await mesa.locator('a.item', { hasText: 'Heroína' }).waitFor();
+    if (await page.getByRole('button', { name: 'Nueva sesión' }).count()) throw new Error('puede crear sesiones');
+  });
+
+  await check('jugadora: sus estadísticas', async () => {
+    await page.locator('.rail').getByRole('link', { name: 'Datos', exact: true }).click();
+    await expectText('Tus estadísticas');
+    await expectText('Sesiones jugadas');
+    if (await page.getByLabel('Grupo', { exact: true }).count()) throw new Error('filtra por grupo');
   });
 }
 

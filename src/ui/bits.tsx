@@ -90,6 +90,11 @@ export function PageHeader({ title, sub, chips, actions, back, top }: {
   );
 }
 
+/** Enlace solo si hay destino (p. ej. secciones que el jugador no puede abrir); si no, texto. */
+export function MaybeLink({ to, children, class: cls }: { to?: string | null; children: ComponentChildren; class?: string }) {
+  return to ? <a class={cls} href={to}>{children}</a> : <span class={cls}>{children}</span>;
+}
+
 export function Loading() {
   return <div class="loading" aria-busy="true"><span class="spinner" />Cargando…</div>;
 }

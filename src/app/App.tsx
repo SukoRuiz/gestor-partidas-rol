@@ -1,13 +1,14 @@
 /* Marco de la app: pantallas de acceso, barra de iconos, barra superior y la sección actual. */
 import { useEffect, useState } from 'preact/hooks';
 import { Fragment, type ComponentType } from 'preact';
-import { authUser, isAdmin, isStaff, me, signIn, signOut, startError, status } from './state';
+import { authUser, isAdmin, isStaff, me, myName, signIn, signOut, startError, status } from './state';
 import { href, route } from './router';
 import { Icon, type IconName } from '@/ui/Icon';
 import { ROLE_LABEL } from '@/domain/roles';
 import { Avatar, Loading } from '@/ui/bits';
 import { ConfirmHost, Toasts } from '@/ui/feedback';
 import { HomePage } from '@/features/home/HomePage';
+import { startMemberNameSync } from '@/features/campaigns/sync';
 import { GamesSection } from '@/features/games/GamesSection';
 import { PlayersSection } from '@/features/players/PlayersSection';
 import { GroupsSection } from '@/features/groups/GroupsSection';
@@ -36,11 +37,11 @@ interface NavItem {
 const NAV: NavItem[] = [
   { section: '', label: 'Inicio', title: 'Inicio', icon: 'home', page: HomePage, who: 'all' },
   { section: 'juegos', label: 'Juegos', title: 'Juegos', icon: 'games', page: GamesSection, who: 'staff' },
-  { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: CampaignsSection, who: 'staff' },
+  { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: CampaignsSection, who: 'all' },
   { section: 'grupos', label: 'Grupos', title: 'Grupos', icon: 'groups', page: GroupsSection, who: 'staff' },
   { section: 'jugadores', label: 'Jugadores', title: 'Jugadores', icon: 'players', page: PlayersSection, who: 'staff', extra: true },
   { section: 'fichas', label: 'Fichas', title: 'Fichas', icon: 'sheets', page: CharactersSection, who: 'all', extra: true },
-  { section: 'estadisticas', label: 'Datos', title: 'Estadísticas', icon: 'stats', page: StatsSection, who: 'staff', extra: true },
+  { section: 'estadisticas', label: 'Datos', title: 'Estadísticas', icon: 'stats', page: StatsSection, who: 'all', extra: true },
   { section: 'usuarios', label: 'Usuarios', title: 'Usuarios', icon: 'users', page: UsersPage, who: 'admin', extra: true },
   { section: 'ajustes', label: 'Ajustes', title: 'Ajustes', icon: 'settings', page: SettingsPage, who: 'staff', extra: true },
 ];
@@ -116,6 +117,8 @@ function Shell() {
   const firstAdminArea = items.findIndex(i => ADMIN_AREA.includes(i.section));
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [r.section]);
+  // copia de los nombres de personaje en las partidas (solo actúa con admin o master)
+  useEffect(() => startMemberNameSync(), []);
 
   return (
     <>
@@ -165,12 +168,12 @@ function UserMenu() {
   return (
     <div class="user-menu" onKeyDown={e => { if (e.key === 'Escape') setOpen(false); }}>
       <button class="user-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
-        <span class="who">{u.name}<small>{ROLE_LABEL[m.role]}</small></span>
-        <Avatar name={u.name} color="var(--c-red)" size={38} />
+        <span class="who">{myName.value}<small>{ROLE_LABEL[m.role]}</small></span>
+        <Avatar name={myName.value} color="var(--c-red)" size={38} />
       </button>
       {open && (
         <div class="popup" role="menu" onClick={() => setOpen(false)}>
-          <div class="popup-info">{u.email}<br />{ROLE_LABEL[m.role]}</div>
+          <div class="popup-info">{u.name !== myName.value && <>Cuenta de Google: {u.name}<br /></>}{u.email}<br />{ROLE_LABEL[m.role]}</div>
           <button class="popup-item" role="menuitem" onClick={signOut}><Icon name="logout" />Cerrar sesión</button>
         </div>
       )}

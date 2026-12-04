@@ -92,7 +92,8 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
   const ss = sessionsOf(c.id);
   const { last, next } = lastAndNext(ss);
   const pr = progress(c, adv, ss);
-  const noSheet = c.members.filter(m => !m.characterId || !characterById(m.characterId)).length;
+  // el jugador no lee las fichas de los demás: el aviso es solo para admin y master
+  const noSheet = isStaff.value ? c.members.filter(m => !m.characterId || !characterById(m.characterId)).length : 0;
   const played = pr.sum.played;
   const tone = CAMPAIGN_STATUS.find(s => s.id === c.status)?.tone;
   return (

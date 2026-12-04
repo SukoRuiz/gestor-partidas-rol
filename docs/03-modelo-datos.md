@@ -128,7 +128,7 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `gameId`, `adventureId` | La aventura debe ser del mismo juego |
 | `groupId` | Grupo con el que se juega (vacío = «Sin grupo») |
 | `masterId` | Jugador que dirige (se elige en cada partida, entre los marcados como master) |
-| `members` | `[{ playerId, characterId? }]`: jugadores (del grupo o de fuera) y su personaje (del mismo juego) |
+| `members` | `[{ playerId, characterId?, characterName? }]`: jugadores (del grupo o de fuera) y su personaje (del mismo juego). `characterName` es una copia del nombre del personaje para que los demás jugadores lo vean sin leer su ficha (D54) |
 | `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
 | `layoutId` | Opcional: layout de fichas (del mismo juego). Sin él, el del juego |
 | `status` | `active` · `paused` · `finished` |
@@ -171,6 +171,7 @@ Firestore no hace "joins", así que algunas cosas se copian y la app las mantien
 - `characters.name` (de `values.name`)
 - `games.playerEditableKeys` (de `fields[].playerEditable`)
 - `campaigns.memberIds` (de `members`)
+- `campaigns.members[].characterName` (del nombre de la ficha): al guardar los jugadores y, si un jugador cambia el nombre de su ficha, en cuanto entra un admin o master (`features/campaigns/sync.ts`)
 - `sessions.memberIds` (de la partida + asistencia)
 
 En el NAS (PocketBase, base de datos relacional) dejarán de hacer falta; la capa de datos las oculta.

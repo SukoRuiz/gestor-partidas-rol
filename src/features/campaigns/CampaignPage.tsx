@@ -15,7 +15,7 @@ import {
 import { href, navigate, route } from '@/app/router';
 import type { Data } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Avatar, Chip, Empty, IconButton, Loading, MaybeLink, PageHeader } from '@/ui/bits';
 import { Tabs } from '@/ui/Tabs';
 import { DateTimeInput, Field, NumberInput, TextInput } from '@/ui/form';
 
@@ -97,8 +97,8 @@ export function CampaignPage({ id }: { id: string }) {
         </>}
         sub={<>
           {adv && adv.name !== c.name && <>Aventura <b>{adv.name}</b> · </>}
-          {group ? <>Grupo <a href={href('grupos', group.id)}><b>{group.name}</b></a> · </> : null}
-          Master <a href={href('jugadores', c.masterId)}><b>{playerName(c.masterId)}</b></a>
+          {group ? <>Grupo <MaybeLink to={staff ? href('grupos', group.id) : null}><b>{group.name}</b></MaybeLink> · </> : null}
+          Master <MaybeLink to={staff ? href('jugadores', c.masterId) : null}><b>{playerName(c.masterId)}</b></MaybeLink>
           {when && <> · {when}</>}
         </>}
         actions={<>
@@ -131,9 +131,9 @@ export function CampaignPage({ id }: { id: string }) {
       <Tabs label="Apartados de la partida">
         {TABS.map(t => (
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('partidas', c.id, t.id || undefined)}>
-            {t.label}
+            {t.id === 'jugadores' && !staff ? 'Jugadores' : t.label}
             {t.id === '' && ss.length > 0 && <span class="soon-tag">{ss.length}</span>}
-            {t.id === 'jugadores' && <span class={`soon-tag ${noSheet.length ? 'warn' : ''}`} title={noSheet.length ? `${noSheet.length} sin ficha` : undefined}>{c.members.length}</span>}
+            {t.id === 'jugadores' && <span class={`soon-tag ${staff && noSheet.length ? 'warn' : ''}`} title={staff && noSheet.length ? `${noSheet.length} sin ficha` : undefined}>{c.members.length}</span>}
           </a>
         ))}
       </Tabs>
@@ -158,8 +158,9 @@ function ProgressPanel({ c, adv, pr }: { c: WithId<Campaign>; adv: WithId<Advent
         <small>Horas jugadas</small>
         <b>{fmtHours(s.withReal ? s.real : null)}</b>
         <span class="muted small">
-          {adv ? <>Pon las <a href={href('partidas', c.id, 'datos')}>horas previstas de la aventura</a> para ver el avance y cuándo terminaría al ritmo actual.</>
-            : 'La aventura de esta partida ya no existe.'}
+          {!adv ? 'La aventura de esta partida ya no existe.'
+            : isStaff.value ? <>Pon las <a href={href('partidas', c.id, 'datos')}>horas previstas de la aventura</a> para ver el avance y cuándo terminaría al ritmo actual.</>
+              : 'La aventura no tiene horas previstas: no se puede calcular el avance.'}
         </span>
       </div>
     );
@@ -239,19 +240,21 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
       </section>
       <section class="panel c4">
         <h2><Icon name="players" />En la mesa</h2>
-        {c.members.length === 0 && <p class="muted">Sin jugadores. Añádelos en <a href={href('partidas', c.id, 'jugadores')}>Jugadores y fichas</a>.</p>}
+        {c.members.length === 0 && <p class="muted">Sin jugadores.{isStaff.value && <> Añádelos en <a href={href('partidas', c.id, 'jugadores')}>Jugadores y fichas</a>.</>}</p>}
         <div class="items items-one">
           {c.members.map(m => {
+            // el jugador solo puede leer su ficha: de los demás, la copia del nombre guardada en la partida
             const ch = m.characterId ? characterById(m.characterId) : null;
-            return (
-              <a key={m.playerId} class="item" href={ch ? href('fichas', ch.id, 'partida', c.id) : href('jugadores', m.playerId)}>
-                <Avatar name={ch ? characterLabel(ch) : playerName(m.playerId)} color={ch ? color : undefined} />
-                <span class="item-text">
-                  <b>{ch ? characterLabel(ch) : <span class="muted">Sin ficha</span>}</b>
-                  <span>{[playerName(m.playerId), ch && ch.status !== 'active' ? statusLabel(ch.status) : '', c.groupId && !groupById(c.groupId)?.playerIds.includes(m.playerId) ? 'de fuera del grupo' : ''].filter(Boolean).join(' · ')}</span>
-                </span>
-              </a>
-            );
+            const name = ch ? characterLabel(ch) : m.characterId ? m.characterName : undefined;
+            const to = ch ? href('fichas', ch.id, 'partida', c.id) : isStaff.value ? href('jugadores', m.playerId) : null;
+            const body = <>
+              <Avatar name={name ?? playerName(m.playerId)} color={name ? color : undefined} />
+              <span class="item-text">
+                <b>{name ?? <span class="muted">Sin ficha</span>}</b>
+                <span>{[playerName(m.playerId), ch && ch.status !== 'active' ? statusLabel(ch.status) : '', c.groupId && !groupById(c.groupId)?.playerIds.includes(m.playerId) ? 'de fuera del grupo' : ''].filter(Boolean).join(' · ')}</span>
+              </span>
+            </>;
+            return to ? <a key={m.playerId} class="item" href={to}>{body}</a> : <div key={m.playerId} class="item item-static">{body}</div>;
           })}
         </div>
       </section>
@@ -304,8 +307,8 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
   const defaultLayout = g ? layoutFor(g, gl) : null;
   return (
     <div class="grid">
-    <section class="panel c8">
-      <h2><Icon name="players" />Jugadores y su ficha</h2>
+    <section class={`panel ${staff ? 'c8' : 'c12'}`}>
+      <h2><Icon name="players" />{staff ? 'Jugadores y su ficha' : 'Jugadores y personajes'}</h2>
       {c.members.length === 0 && <p class="muted">Todavía no hay jugadores en esta partida.</p>}
       <div class="members">
         {c.members.map((m, i) => {
@@ -315,10 +318,10 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
           return (
             <div key={m.playerId} class="member-row">
               <Avatar name={playerName(m.playerId)} />
-              <a class="grow member-name" href={href('jugadores', m.playerId)}>
+              <MaybeLink class="grow member-name" to={staff ? href('jugadores', m.playerId) : null}>
                 <b>{playerName(m.playerId)}</b>
                 {outside && <span class="muted small"> · de fuera del grupo</span>}
-              </a>
+              </MaybeLink>
               {staff ? (
                 <select class="input input-sm member-char" aria-label={`Personaje de ${playerName(m.playerId)}`} value={m.characterId ?? ''}
                   onChange={e => void setChar(i, (e.currentTarget as HTMLSelectElement).value)}>
@@ -327,7 +330,7 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
                   {m.characterId && !mine.some(ch => ch.id === m.characterId) && <option value={m.characterId}>{cur ? characterLabel(cur) : '(ficha borrada)'}</option>}
                   {g && <option value={NEW_CHAR}>+ Nueva ficha…</option>}
                 </select>
-              ) : <span>{cur ? characterLabel(cur) : <span class="muted">Sin ficha</span>}</span>}
+              ) : <span>{cur ? characterLabel(cur) : m.characterId && m.characterName ? m.characterName : <span class="muted">Sin ficha</span>}</span>}
               {cur ? <a class="icon-btn" href={href('fichas', cur.id, 'partida', c.id)} title="Abrir la ficha" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a> : <span class="icon-btn" />}
               {staff && <IconButton icon="close" label={`Quitar a ${playerName(m.playerId)} de la partida`} onClick={() => void removeMember(i)} />}
             </div>
@@ -336,7 +339,7 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
       </div>
     </section>
 
-    <section class="panel c4 side-options">
+    {staff && <section class="panel c4 side-options">
       <h2><Icon name="sheets" />Opciones de las fichas</h2>
       {staff && (
         <Field label="Añadir jugador">
@@ -364,7 +367,7 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
           <button class="btn btn-ghost" disabled={!!busy} onClick={() => onPrint('pdf')} title="Descargar las fichas de todos los jugadores en un PDF"><Icon name="download" size={16} />PDF</button>
         </div>
       </div>
-    </section>
+    </section>}
     </div>
   );
 }

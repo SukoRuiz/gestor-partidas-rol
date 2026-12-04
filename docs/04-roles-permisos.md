@@ -27,8 +27,12 @@
 Decisión actual: el master edita **todo** (no solo sus partidas). Si algún día hace falta, se puede limitar
 a las partidas donde `masterId` es su jugador.
 
-Al principio solo habrá dos usuarios (admin y master), igual que ahora. La interfaz del rol jugador se
-puede hacer en una fase posterior, pero **las reglas de seguridad lo contemplan desde el principio**.
+**Interfaz del jugador** (fase 8): menú con Inicio, Partidas, Fichas y Datos. Inicio con sus próximas sesiones,
+sus cifras (sesiones, horas, asistencia, fichas), sus fichas y sus partidas activas. En una partida ve las sesiones,
+a los demás jugadores con el nombre de su personaje (copia guardada en la partida, sin acceso a sus fichas) y las
+estadísticas; no puede crear ni editar nada. «Datos» son sus estadísticas (sesiones en las que estaba convocado),
+sin filtros de grupo ni master. Los enlaces a secciones de admin/master se muestran como texto.
+El nombre que se ve arriba es el del jugador vinculado a la cuenta (si no tiene, el de la cuenta de Google).
 
 ## Dónde se hace cumplir
 

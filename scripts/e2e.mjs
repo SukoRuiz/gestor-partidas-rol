@@ -50,12 +50,12 @@ const seed = {
   'campaigns/demo-cp1': {
     name: 'Partida de ejemplo', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
     members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c2' }],
-    memberIds: ['demo-p1', 'demo-p2'], status: 'active', description: '', startDate: '2026-01-08', endDate: '',
+    memberIds: ['demo-p1', 'demo-p2'], status: 'active', description: '',
     frequencyDays: 7, defaultStartTime: '18:00',
   },
   'campaigns/demo-cp2': {
     name: 'Partida ajena', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: '', masterId: 'demo-p3',
-    members: [{ playerId: 'demo-p2' }], memberIds: ['demo-p2'], status: 'active', description: '', startDate: '2026-01-08', endDate: '',
+    members: [{ playerId: 'demo-p2' }], memberIds: ['demo-p2'], status: 'active', description: '',
     frequencyDays: 7, defaultStartTime: '18:00',
   },
   'sessions/demo-s1': {
