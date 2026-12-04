@@ -279,9 +279,9 @@ await check('fichas: crea una ficha y la rellena sobre el layout', async () => {
 });
 
 await check('fichas: exporta a PDF y a imágenes', async () => {
-  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'PDF', exact: true }).click()]);
+  const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Descargar PDF', exact: true }).click()]);
   if (!pdf.suggestedFilename().endsWith('.pdf')) throw new Error(pdf.suggestedFilename());
-  const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Imagen', exact: true }).click()]);
+  const [zip] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Descargar imagen', exact: true }).click()]);
   if (!zip.suggestedFilename().endsWith('.zip')) throw new Error(zip.suggestedFilename());
 });
 
@@ -302,7 +302,7 @@ await check('fichas: una página cada vez, con paso de páginas y zoom', async (
 });
 
 await check('fichas: jugador y estado en una ventana', async () => {
-  await page.getByRole('button', { name: 'Jugador y estado de la ficha' }).click();
+  await page.locator('.page-header .link-plain').click();
   const d = page.getByRole('dialog');
   await d.getByLabel('Estado').selectOption({ label: 'Retirada' });
   await expectText('Estado cambiado');

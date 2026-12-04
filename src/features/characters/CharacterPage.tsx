@@ -134,13 +134,24 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           {ed.saving && <Chip tone="muted">Guardando…</Chip>}
         </>}
         sub={<>
-          {c.playerId ? playerName(c.playerId) : 'Sin asignar'}
+          {staff
+            ? <button type="button" class="link-btn link-plain" title="Cambiar el jugador o el estado de la ficha" onClick={() => setInfoOpen(true)}>
+              {c.playerId ? playerName(c.playerId) : 'Sin asignar'}
+            </button>
+            : c.playerId ? playerName(c.playerId) : 'Sin asignar'}
           {inCampaigns.length > 0 && <> · {inCampaigns.map((x, i) => <span key={x.id}>{i > 0 && ', '}{staff ? <a href={href('partidas', x.id)}>{x.name}</a> : x.name}</span>)}</>}
         </>}
-        actions={staff && <>
-          <IconButton icon="players" label="Jugador y estado de la ficha" onClick={() => setInfoOpen(true)} />
-          <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />
-          <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />
+        actions={<>
+          {layout && <>
+            <IconButton icon="print" label="Imprimir" disabled={!!busy} onClick={print} />
+            <IconButton icon="download" label="Descargar PDF" disabled={!!busy} onClick={() => exporting('pdf')} />
+            <IconButton icon="image" label="Descargar imagen" disabled={!!busy} onClick={() => exporting('png')} />
+          </>}
+          {staff && <>
+            <span class="actions-sep" aria-hidden="true" />
+            <IconButton icon="copy" label="Duplicar ficha" onClick={duplicate} />
+            <IconButton icon="trash" label="Borrar ficha" danger onClick={remove} />
+          </>}
         </>} />
 
       <section class="panel sheet-bar" aria-label="Opciones de la ficha">
@@ -192,16 +203,6 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
                   <Icon name="lock" size={16} />Notas{!!notes && <span class="count count-on" aria-hidden="true">1</span>}
                 </button>
               )}
-            </div>
-          </div>
-        )}
-        {layout && (
-          <div class="bar-group">
-            <span class="field-label">Exportar</span>
-            <div class="seg" role="group" aria-label="Exportar">
-              <button type="button" disabled={!!busy} onClick={print}><Icon name="print" size={16} />Imprimir</button>
-              <button type="button" disabled={!!busy} onClick={() => exporting('pdf')}><Icon name="download" size={16} />PDF</button>
-              <button type="button" disabled={!!busy} onClick={() => exporting('png')}><Icon name="image" size={16} />Imagen</button>
             </div>
           </div>
         )}
