@@ -24,7 +24,7 @@ export interface AppUser extends Meta {
 
 /* ---------- juegos y campos ---------- */
 
-export type FieldKind = 'text' | 'longText' | 'number' | 'check' | 'dot' | 'steps' | 'portrait' | 'table';
+export type FieldKind = 'text' | 'longText' | 'number' | 'check' | 'dot' | 'steps' | 'portrait' | 'table' | 'formula';
 export type ColumnKind = 'text' | 'number' | 'check' | 'dot';
 export type Align = 'left' | 'center' | 'right';
 
@@ -49,6 +49,8 @@ export interface FieldDef {
   defaults?: { fontSize?: number; align?: Align };
   /** Solo tablas. */
   table?: { rows: number; columns: TableColumn[] };
+  /** Solo fórmulas: se calcula con otros campos ({clave}); no se guarda en la ficha (domain/formula.ts). */
+  formula?: string;
 }
 
 /** Estilo de un elemento de texto (Markdown). Lo que no se define se hereda. */

@@ -6,6 +6,7 @@ import {
   COLUMN_KINDS, FIELD_KINDS, defaultTable, fieldsPatch, groupsOf, kindLabel, moveField, moveGroup, newColumn, newField,
   parseBulkFields, renameGroup,
 } from '@/domain/fields';
+import { FORMULA_HELP, formulaError } from '@/domain/formula';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, ModalClose } from '@/ui/bits';
 import { Field, Select, TextInput, Toggle } from '@/ui/form';
@@ -37,6 +38,8 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
     const next: FieldDef = { ...f, kind };
     if (kind === 'table') next.table = f.table ?? defaultTable();
     else delete next.table;
+    // una fórmula se calcula: nadie la escribe
+    if (kind === 'formula') { next.formula = f.formula ?? ''; next.playerEditable = false; } else delete next.formula;
     void save(fields.map(x => (x.key === f.key ? next : x)));
   };
 
@@ -65,9 +68,9 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
       </div>
 
       {adding && (
-        <AddFieldForm groups={groups} onCancel={() => setAdding(false)}
-          onAdd={(label, kind, group) => {
-            const f = newField(label, kind, group, fields);
+        <AddFieldForm groups={groups} fields={fields} onCancel={() => setAdding(false)}
+          onAdd={(label, kind, group, formula) => {
+            const f = newField(label, kind, group, fields, formula);
             void save([...fields, f]);
             if (kind === 'table') setOpenTable(f.key);
           }} />
@@ -109,7 +112,8 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
                     <IconButton icon="table" label="Filas y columnas" onClick={() => setOpenTable(openTable === f.key ? null : f.key)} />
                   )}
                 </div>
-                <Toggle label="Jugador" checked={f.playerEditable} onChange={v => patchField(f.key, { playerEditable: v })} />
+                <Toggle label="Jugador" checked={f.playerEditable && f.kind !== 'formula'} disabled={f.kind === 'formula'}
+                  onChange={v => patchField(f.key, { playerEditable: v })} />
                 <div class="frow-actions">
                   <IconButton icon="up" label="Subir" disabled={i === 0} onClick={() => save(moveField(fields, f.key, -1))} />
                   <IconButton icon="down" label="Bajar" disabled={i === inGroup.length - 1} onClick={() => save(moveField(fields, f.key, 1))} />
@@ -118,6 +122,7 @@ export function FieldEditor({ game }: { game: WithId<Game> }) {
                 {f.kind === 'table' && openTable === f.key && f.table && (
                   <TableEditor table={f.table} onChange={t => patchField(f.key, { table: t })} />
                 )}
+                {f.kind === 'formula' && <FormulaEditor field={f} fields={fields} onChange={v => patchField(f.key, { formula: v })} />}
               </div>
             ))}
           </div>
@@ -148,20 +153,23 @@ function GroupChooser({ groups, value, onChange, custom, onCustom }: {
   );
 }
 
-function AddFieldForm({ groups, onAdd, onCancel }: {
-  groups: string[]; onAdd: (label: string, kind: FieldKind, group: string) => void; onCancel: () => void;
+function AddFieldForm({ groups, fields, onAdd, onCancel }: {
+  groups: string[]; fields: FieldDef[]; onAdd: (label: string, kind: FieldKind, group: string, formula: string) => void; onCancel: () => void;
 }) {
   const [label, setLabel] = useState('');
+  const [formula, setFormula] = useState('');
   const [kind, setKind] = useState<FieldKind>('text');
   const [group, setGroup] = useState(groups.at(-1) ?? NEW_GROUP);
   const [customGroup, setCustomGroup] = useState(groups.length ? '' : 'General');
   const groupName = group === NEW_GROUP ? customGroup.trim() : group;
-  const valid = label.trim() && groupName;
+  const formulaErr = kind === 'formula' ? formulaError(formula, '', fields) : null;
+  const valid = label.trim() && groupName && !formulaErr;
   const submit = (e: Event) => {
     e.preventDefault();
     if (!valid) return;
-    onAdd(label, kind, groupName);
+    onAdd(label, kind, groupName, formula);
     setLabel('');
+    setFormula('');
   };
   return (
     <form class="panel" onSubmit={submit}>
@@ -175,6 +183,13 @@ function AddFieldForm({ groups, onAdd, onCancel }: {
         <Field label="Grupo">
           <GroupChooser groups={groups} value={group} onChange={setGroup} custom={customGroup} onCustom={setCustomGroup} />
         </Field>
+        {kind === 'formula' && (
+          <Field label="Fórmula" wide hint={formula.trim() && formulaErr ? undefined : FORMULA_HELP}>
+            <input class="input input-mono" value={formula} placeholder="abajo({fuerza} / 2)" spellcheck={false}
+              onInput={e => setFormula((e.currentTarget as HTMLInputElement).value)} />
+            {formula.trim() && formulaErr && <span class="form-error">{formulaErr}</span>}
+          </Field>
+        )}
       </div>
       <div class="row end" style={{ marginTop: 'var(--sp-4)' }}>
         <button type="button" class="btn" onClick={onCancel}>Cerrar</button>
@@ -203,7 +218,8 @@ function BulkDialog({ fields, groups, onAdd, onClose }: {
         <h2 id="bulk-title">Añadir varios campos</h2>
         <p class="muted">
           Un campo por línea. Para darle otro tipo, añade <b>| tipo</b> al final: <code>Fuerza | número</code>.
-          Tipos: texto, texto largo, número, casilla, punto, incrementos, retrato, tabla.
+          Tipos: texto, texto largo, número, casilla, punto, incrementos, retrato, tabla, fórmula.
+          Las fórmulas van detrás: <code>{'Mitad de fuerza | fórmula | abajo({fuerza} / 2)'}</code>.
         </p>
         <div class="form">
           <Field label="Tipo por defecto"><Select value={kind} options={kindOptions} onChange={setKind} /></Field>
@@ -264,6 +280,21 @@ function TableEditor({ table, onChange }: { table: NonNullable<FieldDef['table']
         </button>
       </div>
       <span class="muted small">El ancho es relativo: una columna con 2 ocupa el doble que una con 1.</span>
+    </div>
+  );
+}
+
+/* ---------- fórmula de un campo ---------- */
+function FormulaEditor({ field, fields, onChange }: { field: FieldDef; fields: FieldDef[]; onChange: (v: string) => void }) {
+  const err = formulaError(field.formula ?? '', field.key, fields);
+  return (
+    <div class="ftable">
+      <div class="row">
+        <b>Fórmula</b>
+        <TextInput class="input-mono grow" value={field.formula ?? ''} placeholder="abajo({fuerza} / 2)" ariaLabel={`Fórmula de ${field.label}`} onCommit={onChange} />
+      </div>
+      {err ? <span class="form-error">{err}</span> : <span class="muted small">Fórmula correcta. Se calcula sola en cada ficha.</span>}
+      <span class="muted small">{FORMULA_HELP}</span>
     </div>
   );
 }

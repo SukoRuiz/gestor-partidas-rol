@@ -247,7 +247,7 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
             <ModalClose onClick={() => setRestOpen(false)} />
             <h2 id="rest-title">Datos que no están en este layout</h2>
             <p class="muted small">Campos del juego que este layout no dibuja. Se guardan mientras escribes.</p>
-            <FieldsForm fields={rest} values={ed.values} canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
+            <FieldsForm fields={rest} allFields={g.fields} values={ed.values} canEdit={ed.canEdit} onChange={ed.setValue} onEditText={setEditing}
               portrait={portrait} portraitActions={actions} canEditPortrait={ed.canEditPortrait} scope={scope} />
             <div class="row end"><button type="button" class="btn btn-primary" onClick={() => setRestOpen(false)}>Hecho</button></div>
           </div>

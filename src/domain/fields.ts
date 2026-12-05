@@ -1,6 +1,7 @@
 /* Campos de ficha de un juego: tipos, creación (también en bloque) y reglas. */
 import type { ColumnKind, FieldDef, FieldKind, Game, TableColumn } from './types';
 import { normalize, slugify, uniqueKey } from './text';
+import { formulaError } from './formula';
 
 export const FIELD_KINDS: { kind: FieldKind; label: string; help: string }[] = [
   { kind: 'text', label: 'Texto', help: 'Una línea: nombre, descriptor…' },
@@ -11,6 +12,7 @@ export const FIELD_KINDS: { kind: FieldKind; label: string; help: string }[] = [
   { kind: 'steps', label: 'Inicial e incrementos', help: 'Lista de valores (10, +4, +7); se suman' },
   { kind: 'portrait', label: 'Retrato', help: 'Imagen del personaje' },
   { kind: 'table', label: 'Tabla', help: 'Filas y columnas: habilidades, ataques…' },
+  { kind: 'formula', label: 'Fórmula', help: 'Se calcula solo con otros campos, p. ej. abajo({fuerza} / 2); nadie lo escribe' },
 ];
 export const COLUMN_KINDS: { kind: ColumnKind; label: string }[] = [
   { kind: 'text', label: 'Texto' },
@@ -29,6 +31,7 @@ export function zoneKindsFor(kind: FieldKind): FieldKind[] {
     case 'check': return ['check', 'dot'];
     case 'dot': return ['dot', 'check'];
     case 'steps': return ['steps', 'text'];
+    case 'formula': return ['text'];
     default: return [kind];
   }
 }
@@ -43,6 +46,7 @@ const KIND_ALIASES: Record<string, FieldKind> = {
   pasos: 'steps', incrementos: 'steps', steps: 'steps', 'inicial e incrementos': 'steps',
   retrato: 'portrait', imagen: 'portrait', portrait: 'portrait',
   tabla: 'table', table: 'table',
+  formula: 'formula', calculo: 'formula', calculado: 'formula',
 };
 export function parseKind(s: string): FieldKind | null {
   return KIND_ALIASES[normalize(s)] ?? null;
@@ -53,8 +57,8 @@ export function defaultTable(): NonNullable<FieldDef['table']> {
   return { rows: 10, columns: [{ key: 'name', label: 'Nombre', kind: 'text', width: 1 }] };
 }
 
-/** Crea un campo con clave única dentro de `existing`. */
-export function newField(label: string, kind: FieldKind, group: string, existing: FieldDef[]): FieldDef {
+/** Crea un campo con clave única dentro de `existing` (`formula`: solo para los campos de fórmula). */
+export function newField(label: string, kind: FieldKind, group: string, existing: FieldDef[], formula = ''): FieldDef {
   const f: FieldDef = {
     key: uniqueKey(slugify(label), existing.map(x => x.key)),
     label: label.trim(),
@@ -63,6 +67,7 @@ export function newField(label: string, kind: FieldKind, group: string, existing
     playerEditable: false,
   };
   if (kind === 'table') f.table = defaultTable();
+  if (kind === 'formula') f.formula = formula.trim();
   return f;
 }
 
@@ -73,16 +78,17 @@ export interface BulkResult {
 }
 
 /**
- * Creación en bloque: una línea por campo, "Etiqueta" o "Etiqueta | tipo".
+ * Creación en bloque: una línea por campo, "Etiqueta", "Etiqueta | tipo" o "Etiqueta | fórmula | {clave} / 2".
  * Las líneas vacías se ignoran; el tipo por defecto es `defaultKind`.
  */
 export function parseBulkFields(text: string, group: string, defaultKind: FieldKind, existing: FieldDef[]): BulkResult {
   const out: FieldDef[] = [];
   const errors: BulkResult['errors'] = [];
+  const lines = new Map<string, { line: number; text: string }>();
   text.split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line) return;
-    const [labelPart, kindPart] = line.split('|').map(s => s.trim());
+    const [labelPart, kindPart, formulaPart = ''] = line.split('|').map(s => s.trim());
     if (!labelPart) { errors.push({ line: i + 1, text: line, reason: 'Falta el nombre' }); return; }
     let kind = defaultKind;
     if (kindPart) {
@@ -90,14 +96,24 @@ export function parseBulkFields(text: string, group: string, defaultKind: FieldK
       if (!k) { errors.push({ line: i + 1, text: line, reason: `Tipo desconocido: «${kindPart}»` }); return; }
       kind = k;
     }
-    out.push(newField(labelPart, kind, group, [...existing, ...out]));
+    if (kind === 'formula' && !formulaPart) { errors.push({ line: i + 1, text: line, reason: 'Falta la fórmula: «Nombre | fórmula | {clave} / 2»' }); return; }
+    const f = newField(labelPart, kind, group, [...existing, ...out], formulaPart);
+    lines.set(f.key, { line: i + 1, text: line });
+    out.push(f);
   });
+  // las fórmulas pueden usar campos de la misma lista: se comprueban al final
+  const all = [...existing, ...out];
+  for (const f of out) {
+    const err = f.kind === 'formula' ? formulaError(f.formula ?? '', f.key, all) : null;
+    if (err) errors.push({ ...lines.get(f.key)!, reason: err });
+  }
+  errors.sort((a, b) => a.line - b.line);
   return { fields: out, errors };
 }
 
 /** Claves de los campos que el jugador puede modificar (copia que usan las reglas de seguridad). */
 export function playerEditableKeys(fields: FieldDef[]): string[] {
-  return fields.filter(f => f.playerEditable).map(f => f.key);
+  return fields.filter(f => f.playerEditable && f.kind !== 'formula').map(f => f.key);
 }
 
 /** Cambio de campos de un juego: devuelve el parche con la copia de claves editables al día. */

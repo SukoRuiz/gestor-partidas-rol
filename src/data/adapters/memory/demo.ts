@@ -13,6 +13,7 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
   add('Fuerza', 'number', 'Características');
   add('Destreza', 'number', 'Características');
   add('Mente', 'number', 'Características');
+  fields.push(newField('Ataque', 'formula', 'Características', fields, 'abajo(({fuerza} + {destreza}) / 2)'));
   add('Habilidades', 'table', 'Tablas');
   add('Retrato', 'portrait', 'Imagen', true);
   add('Equipo', 'longText', 'Textos', true);
@@ -45,6 +46,7 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
         z('z8', 'habilidades', 'table', 60, 320, 560, 320),
         z('z9', 'equipo', 'longText', 60, 680, 880, 300),
         z('z10', 'notas', 'longText', 60, 1010, 880, 340, { printable: false }),
+        z('z11', 'ataque', 'text', 660, 560, 280, 80, { align: 'center' }),
       ],
     }],
   };

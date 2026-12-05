@@ -41,10 +41,11 @@ Todos los documentos llevan `createdAt`, `updatedAt` y `updatedBy` (correo). Las
 | `key` | Identificador único en el juego (`vigor-reserva`, `habilidades`). No cambia nunca: es donde se guarda el valor. **Sin puntos**: el punto separa rutas al guardar (`values.vigor-reserva`). |
 | `label` | "Vigor: reserva actual" |
 | `group` | Grupo en el editor: "Identidad", "Reservas"… |
-| `kind` | `text` (una línea) · `longText` (Markdown) · `number` · `check` (✕) · `dot` (●) · `steps` (inicial + incrementos) · `portrait` · `table` |
-| (tipos de zona) | Cómo se puede dibujar en un layout, según el tipo (`zoneKindsFor`): un `text` también como `longText`, un `check` como `dot`, unos `steps` como `text` (muestra el total)… |
+| `kind` | `text` (una línea) · `longText` (Markdown) · `number` · `check` (✕) · `dot` (●) · `steps` (inicial + incrementos) · `portrait` · `table` · `formula` (se calcula con otros campos) |
+| (tipos de zona) | Cómo se puede dibujar en un layout, según el tipo (`zoneKindsFor`): un `text` también como `longText`, un `check` como `dot`, unos `steps` como `text` (muestra el total), una `formula` como `text` (solo lectura)… |
 | `defaults` | Tamaño de letra y alineación al crear una zona |
 | `table` | Solo tablas: `rows` y `columns: [{ key, label, kind, width }]` |
+| `formula` | Solo fórmulas: texto como `abajo({fue} / 2)`. Usa otros campos por su clave entre llaves, `+ − * /`, paréntesis y las funciones `abajo`, `arriba`, `redondear`, `abs`, `min`, `max` (argumentos con `;` o `,`). **No se guarda en la ficha**: se calcula al dibujarla, imprimirla o listarla (`domain/formula.ts`). Vacía si falta un valor, no es un número o se divide entre cero. Admite números, textos con un número, incrementos (su total), casillas (1/0) y otras fórmulas; no admite círculos. Nunca es editable por el jugador. |
 | `playerEditable` | sí/no: el jugador puede modificarlo |
 
 El editor de campos permite **crear campos en bloque** (pegar una lista, una por línea), pensando en

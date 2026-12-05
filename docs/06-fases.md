@@ -11,7 +11,7 @@
 | **6 · Estadísticas** | Sección «Datos» y pestaña en cada juego y partida, enlaces desde grupo y jugador. Filtros por periodo, juego, aventura, grupo, master, partida y jugador; cifras, horas por sesión y por mes, avance de la aventura, asistencia, fichas por estado, tablas por partida, juego, aventura, grupo, master, jugador, horas por jugador y juego, y sesiones | ✅ hecho |
 | **7 · Migración y puesta en marcha** | Copia de seguridad en Ajustes (descargar e importar, vaciando antes y conservando usuarios, listas y master) y conversor de la web anterior (`scripts/migration/convertir.mjs`). Datos reales migrados el 2026-12-04 y comprobados por el usuario. Retrato: alineación horizontal y vertical; zonas vacías sin texto de ayuda. Queda archivar el proyecto anterior | ✅ hecho |
 | **8 · Vista de jugador** | Inicio del jugador (próximas sesiones, cifras, fichas y partidas activas), Partidas y Datos con solo lo suyo, compañeros con el nombre de su personaje (copia en la partida), nombre visible = el de su jugador. Pruebas: recorrido como jugadora con las reglas reales | ✅ hecho |
-| **9 · Nuevos juegos** | Cthulhu y otros: campos y layouts a partir de imágenes de sus fichas | |
+| **9 · Nuevos juegos** | Campos de fórmula (D56). Cthulhu 7.ª ed. (años 20): 351 campos y layout de 2 páginas generados desde el PDF oficial (D57), en un fichero para importar que está fuera del repo. Otros juegos: igual, a partir de su PDF o de imágenes | en curso |
 | Futuro | Traslado al NAS (Docker) | |
 
 La migración (fase 7) se puede ensayar antes, con una copia de los datos, en cuanto existan las fases 3–5.

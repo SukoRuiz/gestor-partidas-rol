@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { FieldDef, FieldValue, LayoutPage, Portrait, Zone } from '@/domain/types';
 import { alignOf, autoFontSize, fieldOf, tableCells, type Cell } from '@/domain/layouts';
 import { asBool, asRows, asText, setCell, stepsTotal } from '@/domain/characters';
+import { withFormulas } from '@/domain/formula';
 import { renderMarkdown } from '@/domain/markdown';
 import { fitBox, fitLine, onFontsReady } from './fit';
 import { Icon, type IconName } from '@/ui/Icon';
@@ -53,7 +54,9 @@ const rect = (r: { x: number; y: number; w: number; h: number }) => ({ left: px(
 const markRect = (r: { x: number; y: number; w: number; h: number }) => ({ ...rect(r), fontSize: px(Math.max(6, Math.min(r.w, r.h) * 0.85)) });
 const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
 
-export function SheetPage(p: SheetProps) {
+export function SheetPage(props: SheetProps) {
+  // los campos de fórmula se calculan aquí (no se guardan en la ficha)
+  const p = { ...props, values: withFormulas(props.fields, props.values) };
   const { page, scale } = p;
   return (
     <div class={`sheet-page ${p.scope} sheet-${p.mode}`} style={{ width: px(page.width * scale), height: px(page.height * scale) }}>
@@ -74,9 +77,9 @@ type ZoneProps = SheetProps & { z: Zone; field: FieldDef };
 
 function ZoneView(p: ZoneProps) {
   const { z, field } = p;
-  const editable = p.mode === 'edit' && !!p.canEdit?.(field.key) && !!p.onChange;
+  const editable = p.mode === 'edit' && field.kind !== 'formula' && !!p.canEdit?.(field.key) && !!p.onChange;
   const cls = `z z-${z.kind}${z.printable ? '' : ' z-np'}${editable ? ' z-ed' : ''}`;
-  const title = z.printable ? field.label : `${field.label} (no se imprime)`;
+  const title = `${field.label}${field.kind === 'formula' ? ` = ${field.formula ?? ''}` : ''}${z.printable ? '' : ' (no se imprime)'}`;
   const value = p.values[field.key];
   const set = (v: FieldValue) => p.onChange?.(field.key, v);
 

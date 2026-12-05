@@ -3,11 +3,14 @@
 import type { FieldDef, FieldValue, Portrait } from '@/domain/types';
 import { asBool, asRows, asText, setCell, stepsTotal } from '@/domain/characters';
 import { groupsOf } from '@/domain/fields';
+import { withFormulas } from '@/domain/formula';
 import { renderMarkdown } from '@/domain/markdown';
 import type { PortraitActions } from '@/sheet/SheetPage';
 
-export function FieldsForm({ fields, values, canEdit, onChange, onEditText, portrait, portraitActions, canEditPortrait, scope }: {
+export function FieldsForm({ fields, allFields, values: stored, canEdit, onChange, onEditText, portrait, portraitActions, canEditPortrait, scope }: {
   fields: FieldDef[];
+  /** Todos los campos del juego (las fórmulas pueden usar campos que aquí no se muestran). */
+  allFields?: FieldDef[];
   values: Record<string, FieldValue>;
   canEdit: (key: string) => boolean;
   onChange: (key: string, v: FieldValue) => void;
@@ -17,6 +20,7 @@ export function FieldsForm({ fields, values, canEdit, onChange, onEditText, port
   canEditPortrait: boolean;
   scope: string;
 }) {
+  const values = withFormulas(allFields ?? fields, stored);
   return (
     <div class="ff">
       {groupsOf(fields).map(g => (
@@ -39,6 +43,9 @@ export function FieldsForm({ fields, values, canEdit, onChange, onEditText, port
                     {!ro && <button type="button" class="btn btn-sm btn-ghost" id={id} onClick={() => onEditText(f)}>Escribir</button>}
                   </div>
                 );
+                break;
+              case 'formula':
+                input = <input id={id} class="input input-mono" value={asText(v)} readOnly disabled title={`Se calcula: ${f.formula ?? ''}`} />;
                 break;
               case 'steps': {
                 const t = stepsTotal(asText(v));

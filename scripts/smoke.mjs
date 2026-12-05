@@ -82,15 +82,26 @@ await check('añadir varios: avisa de un tipo desconocido', async () => {
 });
 
 await check('añadir varios: crea los campos', async () => {
-  await page.getByRole('dialog').getByRole('textbox').last().fill('Fuerza | número\nDestreza\nSuerte');
-  await page.getByRole('dialog').getByRole('button', { name: /Añadir 3 campos/ }).click();
-  await expectText('3 campos · 0 editables por el jugador');
+  await page.getByRole('dialog').getByRole('textbox').last().fill('Fuerza | número\nDestreza\nSuerte\nMitad de fuerza | fórmula | abajo({fuerza} / 2)');
+  await page.getByRole('dialog').getByRole('button', { name: /Añadir 4 campos/ }).click();
+  await expectText('4 campos · 0 editables por el jugador');
   await page.locator('.frow-key', { hasText: 'destreza' }).waitFor({ timeout: 3000 });
 });
 
 await check('marca un campo como editable por el jugador', async () => {
   await page.locator('.frow').first().getByText('Jugador').click();
-  await expectText('3 campos · 1 editables por el jugador');
+  await expectText('4 campos · 1 editables por el jugador');
+});
+
+await check('campo de fórmula: avisa de los errores', async () => {
+  const input = page.getByLabel('Fórmula de Mitad de fuerza');
+  await expectText('Fórmula correcta');
+  await input.fill('{nada} / 2');
+  await input.press('Enter');
+  await expectText('No hay ningún campo con la clave «nada»');
+  await input.fill('abajo({fuerza} / 2)');
+  await input.press('Enter');
+  await expectText('Fórmula correcta');
 });
 
 await check('añade un campo de tabla y su editor de columnas', async () => {
@@ -102,13 +113,13 @@ await check('añade un campo de tabla y su editor de columnas', async () => {
   await expectText('Añadir columna');
   await page.getByRole('button', { name: 'Añadir columna' }).click();
   await page.getByLabel('Nombre de la columna').nth(1).waitFor();
-  await expectText('4 campos');
+  await expectText('5 campos');
 });
 
 await check('quita un campo tras confirmar', async () => {
   await page.locator('.frow', { hasText: 'suerte' }).getByRole('button', { name: 'Quitar campo' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Quitar campo' }).click();
-  await expectText('3 campos');
+  await expectText('4 campos');
 });
 
 await check('Escape deshace la edición sin guardar', async () => {
@@ -266,8 +277,11 @@ await check('fichas: crea una ficha y la rellena sobre el layout', async () => {
   sheetUrl = page.url();
   await page.locator('.sheet-page').getByLabel('Fuerza').fill('14');
   // los campos que el layout no dibuja, en su ventana (botón con el número de campos)
-  await page.getByRole('button', { name: 'Datos que no están en este layout (2)' }).click();
+  await page.getByRole('button', { name: 'Datos que no están en este layout (3)' }).click();
   await page.getByRole('dialog').locator('.ff').getByLabel('Destreza').fill('ágil');
+  // la fórmula se calcula sola con la fuerza y no se puede escribir
+  const mitad = page.getByRole('dialog').locator('.ff').getByLabel('Mitad de fuerza');
+  if (await mitad.inputValue() !== '7' || !(await mitad.isDisabled())) throw new Error(`Mitad de fuerza = «${await mitad.inputValue()}»`);
   await page.getByRole('dialog').getByRole('button', { name: 'Hecho' }).click();
   await page.waitForTimeout(1200); // se guarda poco después de escribir
   // salir y volver (con el backend en memoria no se puede recargar: vuelve a los datos de ejemplo)

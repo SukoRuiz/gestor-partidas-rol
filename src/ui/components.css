@@ -223,6 +223,8 @@ table.table { width: 100%; border-collapse: collapse; }
 .frow:first-of-type { border-top: 0; }
 .frow-key { font-size: var(--fs-xs); color: var(--c-muted); font-family: ui-monospace, monospace; padding-left: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frow-actions { display: flex; gap: 2px; }
+.input-mono { font-family: ui-monospace, monospace; }
+.form-error { color: var(--c-red-soft); font-size: var(--fs-sm); }
 .ftable { grid-column: 1 / -1; background: var(--c-night); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); margin: 4px 0 8px; display: flex; flex-direction: column; gap: var(--sp-2); }
 .fcol { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(110px, 1fr) 90px auto; gap: var(--sp-2); align-items: center; }
 .bulk-preview { max-height: 200px; overflow-y: auto; }
