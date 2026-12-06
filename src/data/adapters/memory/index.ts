@@ -34,7 +34,7 @@ export function createMemoryBackend(): Backend {
   // datos de ejemplo + el usuario de la sesión
   const seed = demoData();
   for (const [c, docs] of Object.entries(seed)) for (const [id, d] of Object.entries(docs)) table(c as CollectionName).set(id, d);
-  table('users').set(me.email, { role, active: true, playerId: role === 'player' ? 'demo-p1' : undefined });
+  table('users').set(me.email, { role, active: true, playerId: role === 'player' ? 'demo-p1' : undefined, masterDataAccess: role === 'admin' || undefined });
   table('config').set('lists', { ...DEFAULT_LISTS });
 
   let signedIn = true;

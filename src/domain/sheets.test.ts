@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { continueList, prefixLines, renderMarkdown, wrapSelection } from './markdown';
 import { DEFAULT_TEXT_STYLE, effectiveTextStyle, mergeTextStyle, textStyleCss } from './textStyle';
-import { assignField, blankPageSize, dragDivider, fitInPage, newZone, orphanZones, paperMM, rescalePage, tableCells, unplacedFields } from './layouts';
+import { assignField, blankPageSize, dragDivider, fitInPage, layoutNeedsRounding, newZone, orphanZones, paperMM, rescalePage, roundLayoutPages, tableCells, unplacedFields, zoneBorderTone, zoneTone } from './layouts';
 import { nameField, newCharacter, setCell, stepsTotal, valuePatch } from './characters';
 import type { FieldDef, Layout, LayoutPage } from './types';
 
@@ -55,6 +55,27 @@ describe('layouts', () => {
   });
   it('las zonas quedan dentro de la página', () => {
     expect(fitInPage({ x: 990, y: -5, w: 50, h: 2 }, page)).toEqual({ x: 950, y: 0, w: 50, h: 4 });
+    expect(fitInPage({ x: 10.4, y: 20.6, w: 50.5, h: 9.4 }, page)).toEqual({ x: 10, y: 21, w: 51, h: 9 });
+  });
+  it('pasa los layouts antiguos a px enteros redondeando los bordes', () => {
+    const z = (id: string, x: number, w: number) => ({ id, field: '', kind: 'text' as const, x, y: 10.5, w, h: 20.25, printable: true });
+    const p = { ...page, zones: [z('a', 10.5, 30.25), z('b', 40.75, 10)] };
+    expect(layoutNeedsRounding({ pages: [p] })).toBe(true);
+    const [r] = roundLayoutPages([p]);
+    expect(r!.zones.map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual([{ x: 11, y: 11, w: 30, h: 20 }, { x: 41, y: 11, w: 10, h: 20 }]);
+    // la primera acaba donde empieza la segunda, como antes
+    expect(r!.zones[0]!.x + r!.zones[0]!.w).toBe(r!.zones[1]!.x);
+    expect(layoutNeedsRounding({ pages: [r!] })).toBe(false);
+  });
+  it('colores de las zonas: seleccionada > no imprimible > editable > normal', () => {
+    const on = { playerEditable: true }, off = { playerEditable: false };
+    expect(zoneTone({ printable: false }, on, true)).toBe('selected');
+    expect(zoneTone({ printable: false }, on, false)).toBe('hidden');
+    expect(zoneTone({ printable: true }, on, false)).toBe('player');
+    expect(zoneTone({ printable: true }, off, false)).toBe('normal');
+    expect(zoneTone({ printable: true }, null, false)).toBe('normal');
+    expect(zoneBorderTone(on)).toBe('player');
+    expect(zoneBorderTone(null)).toBe('missing');
   });
   it('al asignar un campo toma su tipo y valores por defecto', () => {
     const z = newZone({ x: 0, y: 0, w: 10, h: 10 }, page, f('ok', 'check', 'Ok', { defaults: { align: 'center' } }));

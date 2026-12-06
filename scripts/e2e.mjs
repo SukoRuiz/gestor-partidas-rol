@@ -23,7 +23,8 @@ const fields = [
 ];
 const zone = (id, field, kind, x, y, w, h) => ({ id, field, kind, x, y, w, h, printable: true });
 const seed = {
-  'users/admin@demo.local': { role: 'admin', active: true },
+  // el admin de pruebas empieza con acceso a los datos de master (como en desarrollo); al final se lo quita
+  'users/admin@demo.local': { role: 'admin', active: true, masterDataAccess: true },
   'users/jugadora@demo.local': { role: 'player', active: true, playerId: 'demo-p1' },
   'users/master@example.com': { role: 'master', active: true },
   'games/demo-g1': {
@@ -34,7 +35,7 @@ const seed = {
     gameId: 'demo-g1', name: 'Ficha de ejemplo', paper: 'A4',
     pages: [{
       id: 'p1', name: 'Anverso', width: 1000, height: 1414, hasImage: false,
-      zones: [zone('z1', 'nombre', 'text', 60, 60, 600, 50), zone('z2', 'fuerza', 'text', 60, 140, 160, 60), zone('z3', 'equipo', 'longText', 60, 240, 880, 300)],
+      zones: [zone('z1', 'nombre', 'text', 60, 60, 600, 50), zone('z2', 'fuerza', 'text', 60.5, 140, 160.25, 60), zone('z3', 'equipo', 'longText', 60, 240, 880, 300)],
     }],
   },
   'characters/demo-c1': { gameId: 'demo-g1', playerId: 'demo-p1', name: 'Heroína', status: 'active', values: { nombre: 'Heroína', fuerza: '12' } },
@@ -44,9 +45,10 @@ const seed = {
   'players/demo-p2': { name: 'Jordi Prueba', active: true },
   'players/demo-p3': { name: 'Laia Demo', active: true, isMaster: true },
   'players/demo-p4': { name: 'Pau Ficticio', active: false },
-  'playerNotes/demo-p1': { contact: 'marta@example.com', notes: '' },
+  // formato antiguo (D58): la app lo pone al día al entrar alguien con acceso a los datos de master
+  'playerNotes/demo-p1': { contact: 'marta@example.com, 600 000 001', notes: '' },
   'groups/demo-k1': { name: 'Los del jueves', description: '', active: true, playerIds: ['demo-p1', 'demo-p2'] },
-  'adventures/demo-a1': { gameId: 'demo-g1', name: 'Aventura de ejemplo', duration: '', origin: '', source: '', plannedHours: 40, description: '', notes: '' },
+  'adventures/demo-a1': { gameId: 'demo-g1', name: 'Aventura de ejemplo', duration: '', origin: '', source: '', plannedHours: 40, description: '', notes: 'Nota antigua del master' },
   'campaigns/demo-cp1': {
     name: 'Partida de ejemplo', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
     members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c2' }],
@@ -61,12 +63,17 @@ const seed = {
   'sessions/demo-s1': {
     campaignId: 'demo-cp1', memberIds: ['demo-p1', 'demo-p2'], date: '2026-01-08', status: 'played', title: 'Primera sesión',
     actualStart: '18:10', actualEnd: '21:40', breakMinutes: 20,
-    attendance: { 'demo-p1': { present: true, characterId: 'demo-c1' }, 'demo-p2': { present: false } }, notes: '',
+    attendance: { 'demo-p1': { present: true, characterId: 'demo-c1' }, 'demo-p2': { present: false } }, notes: 'Nota antigua de la sesión',
+    summary: 'Llegan al pueblo costero.', photos: ['demo-f1'],
+  },
+  'sessionImages/demo-f1': {
+    sessionId: 'demo-s1', campaignId: 'demo-cp1', width: 40, height: 30,
+    image: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#2c5f7c"/></svg>'),
   },
   'sessions/demo-s2': {
     campaignId: 'demo-cp2', memberIds: ['demo-p2'], date: '2026-01-15', status: 'played', title: '',
     actualStart: '', actualEnd: '', realHours: 3,
-    attendance: { 'demo-p2': { present: true } }, notes: '',
+    attendance: { 'demo-p2': { present: true } }, summary: '',
   },
 };
 
@@ -95,7 +102,7 @@ for (let i = 0; ; i++) {
 
 /* ---------- 3. la prueba de humo, entrando con Google simulado ---------- */
 const code = await new Promise(resolve => {
-  const p = spawn(process.execPath, ['scripts/smoke.mjs', `http://localhost:${PORT}`, '--login', '--player'], { stdio: 'inherit' });
+  const p = spawn(process.execPath, ['scripts/smoke.mjs', `http://localhost:${PORT}`, '--login', '--player', '--master'], { stdio: 'inherit' });
   p.on('exit', resolve);
 });
 vite.kill();

@@ -3,9 +3,13 @@
 import type { AppUser, ListName, ListsConfig, Player, WithId } from './types';
 import { normalize } from './text';
 import { DEFAULT_LISTS } from './lists';
+import { splitContact } from './privacy';
+import { layoutNeedsRounding, roundLayoutPages } from './layouts';
+import type { LayoutPage } from './types';
 
 export const BACKUP_APP = 'gestor-partidas-rol';
-export const BACKUP_VERSION = 1;
+/** 2: datos privados de master en colecciones aparte y contacto en dos campos (D58). */
+export const BACKUP_VERSION = 2;
 
 /** Documento guardado en la copia (sin id: el id es la clave). */
 export type Doc = Record<string, unknown>;
@@ -43,11 +47,74 @@ export function parseBackup(json: unknown, known: readonly string[]): Backup {
   }
   return {
     app: BACKUP_APP,
-    version: json.version,
+    version: BACKUP_VERSION,
     createdAt: typeof json.createdAt === 'string' ? json.createdAt : '',
     source: typeof json.source === 'string' ? json.source : undefined,
-    data: json.data as BackupData,
+    data: upgradeData(json.data as BackupData),
   };
+}
+
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+/** Separación entre dos textos que se juntan. */
+const PARA = '\n\n';
+
+/**
+ * Pasa datos del formato antiguo al actual (D58). Sirve para copias antiguas y para la puesta al día de la base de datos:
+ * - contacto de texto libre de `playerNotes` → `playerContacts` (correo y teléfono);
+ * - notas de las aventuras → `adventureNotes` (solo masters);
+ * - notas de las sesiones → `sessionNotes` (solo masters); el resumen (que ven los jugadores) empieza vacío;
+ * - zonas de los layouts con decimales → px enteros (D63).
+ * No cambia lo que ya está en el formato nuevo.
+ */
+export function upgradeData(data: BackupData): BackupData {
+  const out: BackupData = { ...data };
+  const own = (col: string) => (out[col] = { ...(out[col] ?? {}) });
+
+  if (data.playerNotes) {
+    const notes = own('playerNotes');
+    for (const [id, d] of Object.entries(data.playerNotes)) {
+      if (!('contact' in d)) continue;
+      const { contact, ...rest } = d;
+      notes[id] = rest;
+      const c = splitContact(text(contact));
+      if ((c.email || c.phone) && !data.playerContacts?.[id]) own('playerContacts')[id] = c;
+    }
+    out.playerNotes = notes;
+  }
+  if (data.adventures) {
+    const advs = own('adventures');
+    for (const [id, d] of Object.entries(data.adventures)) {
+      if (!('notes' in d)) continue;
+      const { notes, ...rest } = d;
+      advs[id] = rest;
+      if (!text(notes).trim()) continue;
+      const priv = own('adventureNotes');
+      const cur = priv[id];
+      priv[id] = cur
+        ? { ...cur, notes: [text(cur.notes), text(notes)].filter(Boolean).join(PARA) }
+        : { notes: text(notes), links: [] };
+    }
+  }
+  if (data.sessions) {
+    const ss = own('sessions');
+    for (const [id, d] of Object.entries(data.sessions)) {
+      if (!('notes' in d) && 'summary' in d) continue;
+      const { notes, ...rest } = d;
+      ss[id] = { ...rest, summary: text(rest.summary) };
+      if (!text(notes).trim()) continue;
+      const priv = own('sessionNotes');
+      const cur = priv[id];
+      priv[id] = { notes: [text(cur?.notes), text(notes)].filter(Boolean).join(PARA) };
+    }
+  }
+  if (data.layouts) {
+    // posiciones y tamaños de las zonas en px enteros (D63)
+    for (const [id, d] of Object.entries(data.layouts)) {
+      if (!Array.isArray(d.pages) || !layoutNeedsRounding(d as { pages: LayoutPage[] })) continue;
+      own('layouts')[id] = { ...d, pages: roundLayoutPages(d.pages as LayoutPage[]) };
+    }
+  }
+  return out;
 }
 
 /** Número de documentos por colección. */
@@ -61,14 +128,17 @@ export function defaultKeptPlayers(users: AppUser[], players: WithId<Player>[]):
   return players.filter(p => linked.has(p.id) || p.isMaster).map(p => p.id);
 }
 
-/** Qué borrar al vaciar: todo menos usuarios, listas y los jugadores conservados (con sus notas). */
+/** Colecciones con el id del jugador como id del documento. */
+const PLAYER_COLLECTIONS = ['players', 'playerContacts', 'playerNotes'];
+
+/** Qué borrar al vaciar: todo menos usuarios, listas y los jugadores conservados (con su contacto y notas). */
 export function cleanupTargets(current: Record<string, string[]>, keptPlayers: Iterable<string>): { col: string; id: string }[] {
   const kept = new Set(keptPlayers);
   const out: { col: string; id: string }[] = [];
   for (const [col, ids] of Object.entries(current)) {
     if (KEEP_ALWAYS.includes(col)) continue;
     for (const id of ids) {
-      if ((col === 'players' || col === 'playerNotes') && kept.has(id)) continue;
+      if (PLAYER_COLLECTIONS.includes(col) && kept.has(id)) continue;
       out.push({ col, id });
     }
   }
@@ -93,7 +163,7 @@ export function matchPlayers(backupPlayers: Record<string, Doc>, existing: { id:
   return out;
 }
 
-/** Cambia los ids de jugador de toda la copia según `map` (jugadores, notas, fichas, grupos, partidas, sesiones, usuarios). */
+/** Cambia los ids de jugador de toda la copia según `map` (jugadores, contacto, notas, fichas, grupos, partidas, sesiones, usuarios). */
 export function remapPlayers(data: BackupData, map: Map<string, string>): BackupData {
   if (!map.size) return data;
   const m = (id: unknown) => (typeof id === 'string' ? map.get(id) ?? id : id);
@@ -105,6 +175,7 @@ export function remapPlayers(data: BackupData, map: Map<string, string>): Backup
   const out: BackupData = { ...data };
   if (data.players) out.players = rekey(data.players);
   if (data.playerNotes) out.playerNotes = rekey(data.playerNotes);
+  if (data.playerContacts) out.playerContacts = rekey(data.playerContacts);
   const set = (col: string, docs: Record<string, Doc> | undefined) => { if (docs) out[col] = docs; };
   set('characters', each(data.characters, d => ('playerId' in d ? { ...d, playerId: m(d.playerId) } : d)));
   set('users', each(data.users, d => ('playerId' in d ? { ...d, playerId: m(d.playerId) } : d)));
@@ -157,4 +228,4 @@ export function missingOptions(lists: Pick<ListsConfig, ListName>, adventures: R
 }
 
 /** Colecciones con imágenes pesadas (se comprimen al importar y se escriben de una en una). */
-export const IMAGE_COLLECTIONS = ['layoutImages', 'portraits'];
+export const IMAGE_COLLECTIONS = ['layoutImages', 'portraits', 'sessionImages'];

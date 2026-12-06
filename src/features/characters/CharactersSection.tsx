@@ -12,8 +12,11 @@ import { CharacterPage } from './CharacterPage';
 
 export function CharactersSection() {
   const { id, rest } = route.value;
-  // #/fichas/<id>/partida/<partida>: abierta desde una partida (con el layout de la partida)
-  if (id) return <CharacterPage id={id} campaignId={rest[0] === 'partida' ? rest[1] : undefined} />;
+  // #/fichas/<id>/partida/<partida>: abierta desde una partida (con el layout de la partida); …/historia: su historia
+  if (id) {
+    const campaignId = rest[0] === 'partida' ? rest[1] : undefined;
+    return <CharacterPage id={id} campaignId={campaignId} history={rest[campaignId ? 2 : 0] === 'historia'} />;
+  }
   return (
     <>
       <PageHeader title="Fichas" sub={isStaff.value ? 'Las fichas de personaje de todos los juegos.' : 'Tus fichas de personaje.'} />

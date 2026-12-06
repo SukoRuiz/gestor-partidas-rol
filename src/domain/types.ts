@@ -20,6 +20,11 @@ export interface AppUser extends Meta {
   active: boolean;
   /** Jugador asociado (obligatorio para el rol jugador; opcional para el resto). */
   playerId?: string;
+  /**
+   * Solo admins: puede ver los datos privados de los masters (notas, enlaces de aventuras). Lo activa o
+   * quita un master; el admin solo puede quitárselo (D58).
+   */
+  masterDataAccess?: boolean;
 }
 
 /* ---------- juegos y campos ---------- */
@@ -174,7 +179,7 @@ export interface Portrait extends Meta {
   y: number;
 }
 
-/** characterNotes/{characterId}: notas solo para admin y master. */
+/** characterNotes/{characterId}: notas de master (datos privados de master, D58). */
 export interface CharacterNotes extends Meta {
   notes: string;
 }
@@ -189,9 +194,14 @@ export interface Player extends Meta {
   isMaster?: boolean;
 }
 
-/** playerNotes/{id}: solo admin y master. */
+/** playerContacts/{playerId}: contacto del jugador. Lo ven admin, masters y el propio jugador (que lo puede cambiar). */
+export interface PlayerContact extends Meta {
+  email: string;
+  phone: string;
+}
+
+/** playerNotes/{playerId}: notas de master sobre el jugador (datos privados de master, D58). */
 export interface PlayerNotes extends Meta {
-  contact: string;
   notes: string;
 }
 
@@ -218,7 +228,18 @@ export interface Adventure extends Meta {
   /** Horas de juego previstas para terminarla (con ellas se mide el avance de sus partidas). */
   plannedHours?: number;
   description: string;
+}
+
+/** Enlace a un documento de preparación (Google Docs, web donde se prepara la partida…). */
+export interface AdventureLink {
+  url: string;
+  description: string;
+}
+
+/** adventureNotes/{adventureId}: notas y enlaces del master (datos privados de master, D58). */
+export interface AdventureNotes extends Meta {
   notes: string;
+  links: AdventureLink[];
 }
 
 export type CampaignStatus = 'active' | 'paused' | 'finished';
@@ -278,6 +299,23 @@ export interface Session extends Meta {
   realHours?: number;
   /** Quién estaba convocado ({ jugador: { vino, con qué personaje } }). */
   attendance: Record<string, Attendance>;
+  /** Resumen de lo que pasó: lo ven los jugadores de la partida. Las notas del master van en sessionNotes. */
+  summary: string;
+  /** Fotos de la sesión, en orden: ids de sessionImages (máximo MAX_SESSION_PHOTOS). */
+  photos?: string[];
+}
+
+/** sessionImages/{id}: una foto de una sesión (JPEG comprimido), aparte por tamaño. La ven quienes ven la sesión. */
+export interface SessionImage extends Meta {
+  sessionId: string;
+  campaignId: string;
+  image: string;
+  width: number;
+  height: number;
+}
+
+/** sessionNotes/{sessionId}: notas de master de la sesión (datos privados de master, D58). */
+export interface SessionNotes extends Meta {
   notes: string;
 }
 

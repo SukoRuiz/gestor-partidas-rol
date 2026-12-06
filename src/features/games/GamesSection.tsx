@@ -33,7 +33,7 @@ async function createGame() {
     active: true, fields: [], playerEditableKeys: [],
   };
   const id = await run(() => db().repos.games.create(data));
-  if (id) navigate('juegos', id, 'campos'); // un juego nuevo empieza por sus campos
+  if (id) navigate('juegos', id, 'datos'); // un juego nuevo empieza por su nombre
 }
 
 function GamesList() {
@@ -66,6 +66,7 @@ function GamesList() {
 
 /** Pestañas del juego (la primera es la que se abre por defecto). */
 const TABS: { id: string; label: string; soon?: string }[] = [
+  { id: 'datos', label: 'Datos' },
   { id: 'aventuras', label: 'Aventuras' },
   { id: 'partidas', label: 'Partidas' },
   { id: 'fichas', label: 'Fichas' },
@@ -84,7 +85,7 @@ function GamePage({ id }: { id: string }) {
   const tab = route.value.rest[0] || TABS[0]!.id;
   const save = (patch: Partial<Data<Game>>) => run(() => db().repos.games.update(id, patch));
   // el editor de un layout ocupa toda la pantalla
-  if (tab === 'layouts' && route.value.rest[1]) return <LayoutEditor game={g} id={route.value.rest[1]} />;
+  if (tab === 'layouts' && route.value.rest[1]) return <LayoutEditor game={g} id={route.value.rest[1]} pageId={route.value.rest[2]} />;
   const nf = nameField(g);
   const nameCandidates = g.fields.filter(f => f.kind === 'text');
   const nChars = characters.value.filter(c => c.gameId === id).length;
@@ -122,7 +123,10 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       ...l.pages.filter(p => p.hasImage).map(p => ({ op: 'delete' as const, col: 'layoutImages' as const, id: imageKey(l.id, p.id) })),
       { op: 'delete' as const, col: 'layouts' as const, id: l.id },
     ]);
-    for (const a of gameAdvs) ops.push({ op: 'delete', col: 'adventures', id: a.id });
+    for (const a of gameAdvs) {
+      ops.push({ op: 'delete', col: 'adventures', id: a.id });
+      ops.push({ op: 'delete', col: 'adventureNotes', id: a.id });
+    }
     ops.push({ op: 'delete', col: 'games', id });
     if (await done(() => db().batch(ops), 'Juego borrado')) navigate('juegos');
   };
@@ -133,6 +137,15 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
         chips={<><Chip color={g.color}>{g.shortName || g.name}</Chip>{!g.active && <Chip tone="muted">Inactivo</Chip>}</>}
         actions={<IconButton icon="trash" label="Borrar juego" danger onClick={remove} />} />
 
+      <Tabs label="Apartados del juego">
+        {TABS.map(t => (
+          <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id)}>
+            {t.label}{(counts[t.id] ?? 0) > 0 && <span class="soon-tag">{counts[t.id]}</span>}{t.soon && <span class="soon-tag">pronto</span>}
+          </a>
+        ))}
+      </Tabs>
+
+      {tab === 'datos' && (
       <section class="panel">
         <div class="form">
           <Field label="Nombre"><TextInput value={g.name} required autoFocus={g.name === 'Nuevo juego'} onCommit={v => save({ name: v })} /></Field>
@@ -148,14 +161,7 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
           <Field label="Descripción" wide><TextInput multiline rows={2} value={g.description} placeholder="Editorial, edición, ambientación…" onCommit={v => save({ description: v })} /></Field>
         </div>
       </section>
-
-      <Tabs label="Apartados del juego">
-        {TABS.map(t => (
-          <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('juegos', id, t.id)}>
-            {t.label}{(counts[t.id] ?? 0) > 0 && <span class="soon-tag">{counts[t.id]}</span>}{t.soon && <span class="soon-tag">pronto</span>}
-          </a>
-        ))}
-      </Tabs>
+      )}
 
       {tab === 'campos' && <FieldEditor game={g} />}
       {tab === 'layouts' && <LayoutsTab game={g} />}

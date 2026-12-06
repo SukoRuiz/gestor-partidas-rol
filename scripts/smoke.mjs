@@ -32,6 +32,18 @@ async function check(name, fn) {
 const go = async hash => { await page.goto(`${BASE}/#/${hash}`); await page.waitForTimeout(150); };
 const expectText = (t, opts) => page.getByText(t, opts).first().waitFor({ timeout: 3000 });
 const expectGone = (t) => page.getByText(t, { exact: true }).first().waitFor({ state: 'detached', timeout: 3000 });
+/** Imágenes PNG dibujadas en el navegador, para subirlas con el selector de archivos. */
+async function pngs(n) {
+  const list = await page.evaluate(n => Array.from({ length: n }, (_, i) => {
+    const c = document.createElement('canvas');
+    c.width = 640; c.height = 480;
+    const g = c.getContext('2d');
+    g.fillStyle = `hsl(${i * 90}, 55%, 45%)`; g.fillRect(0, 0, 640, 480);
+    g.fillStyle = '#fff'; g.font = '60px sans-serif'; g.fillText(`Foto ${i + 1}`, 40, 120);
+    return c.toDataURL('image/png').split(',')[1];
+  }), n);
+  return list.map((b, i) => ({ name: `foto${i + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(b, 'base64') }));
+}
 async function fill(label, value, { enter = true } = {}) {
   const el = page.getByLabel(label, { exact: true }).first();
   await el.fill(value);
@@ -40,24 +52,33 @@ async function fill(label, value, { enter = true } = {}) {
 
 console.log(`Prueba de humo contra ${BASE}`);
 
+/** Entra con Google en el emulador (cerrando antes la sesión si hay una). */
+async function login(email, name) {
+  await page.goto(BASE);
+  // espera a que la app sepa si hay sesión
+  await page.locator('.user-btn').or(page.getByRole('button', { name: 'Entrar con Google' })).first().waitFor({ timeout: 10000 });
+  if (await page.locator('.user-btn').count()) {
+    await page.locator('.user-btn').click();
+    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
+  }
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('button', { name: 'Entrar con Google' }).click(),
+  ]);
+  await popup.waitForLoadState();
+  try {
+    await popup.getByText('Add new account').click();
+    await popup.getByLabel('Email').fill(email);
+    await popup.getByLabel('Display name').fill(name);
+    await popup.getByRole('button', { name: /Sign in with Google/ }).click();
+  } catch (e) {
+    await popup.screenshot({ path: 'smoke-popup.png' });
+    throw e;
+  }
+}
+
 if (process.argv.includes('--login')) {
-  await check('entra con Google (emulador) como admin', async () => {
-    await page.goto(BASE);
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('button', { name: 'Entrar con Google' }).click(),
-    ]);
-    await popup.waitForLoadState();
-    try {
-      await popup.getByText('Add new account').click();
-      await popup.getByLabel('Email').fill('admin@demo.local');
-      await popup.getByLabel('Display name').fill('Demo Admin');
-      await popup.getByRole('button', { name: /Sign in with Google/ }).click();
-    } catch (e) {
-      await popup.screenshot({ path: 'smoke-popup.png' });
-      throw e;
-    }
-  });
+  await check('entra con Google (emulador) como admin', () => login('admin@demo.local', 'Demo Admin'));
 }
 
 await check('arranca y saluda', async () => {
@@ -65,12 +86,14 @@ await check('arranca y saluda', async () => {
   await expectText('Hola, Demo');
 });
 
-await check('crea un juego y le cambia el nombre', async () => {
+await check('crea un juego y le cambia el nombre (pestaña Datos)', async () => {
   await go('juegos');
   await page.getByRole('button', { name: 'Nuevo juego' }).click();
-  await page.waitForURL(/#\/juegos\/.+/);
+  await page.waitForURL(/#\/juegos\/.+\/datos$/);
   await fill('Nombre', 'Juego de prueba');
   await page.getByRole('heading', { name: 'Juego de prueba' }).waitFor();
+  await page.locator('.tabs .tab').first().getByText('Datos').waitFor();
+  await page.getByRole('link', { name: 'Campos', exact: true }).click();
 });
 
 await check('añadir varios: avisa de un tipo desconocido', async () => {
@@ -85,23 +108,39 @@ await check('añadir varios: crea los campos', async () => {
   await page.getByRole('dialog').getByRole('textbox').last().fill('Fuerza | número\nDestreza\nSuerte\nMitad de fuerza | fórmula | abajo({fuerza} / 2)');
   await page.getByRole('dialog').getByRole('button', { name: /Añadir 4 campos/ }).click();
   await expectText('4 campos · 0 editables por el jugador');
-  await page.locator('.frow-key', { hasText: 'destreza' }).waitFor({ timeout: 3000 });
+  await page.locator('.fcard-key', { hasText: 'destreza' }).waitFor({ timeout: 3000 });
 });
 
-await check('marca un campo como editable por el jugador', async () => {
-  await page.locator('.frow').first().getByText('Jugador').click();
+await check('marca un campo como editable por el jugador (candado)', async () => {
+  const lock = page.locator('.fcard').first().locator('.player-lock');
+  await lock.click();
   await expectText('4 campos · 1 editables por el jugador');
+  if (await lock.getAttribute('aria-pressed') !== 'true') throw new Error('el candado no está abierto');
 });
 
-await check('campo de fórmula: avisa de los errores', async () => {
-  const input = page.getByLabel('Fórmula de Mitad de fuerza');
+await check('campo de fórmula: icono ƒ, la fórmula debajo y aviso de errores', async () => {
+  await page.getByRole('button', { name: 'Fórmula de Mitad de fuerza', exact: true }).click();
+  const input = page.getByLabel('Expresión de la fórmula de Mitad de fuerza');
   await expectText('Fórmula correcta');
   await input.fill('{nada} / 2');
   await input.press('Enter');
   await expectText('No hay ningún campo con la clave «nada»');
+  await page.locator('.fx-btn.fx-bad .fx-mark').waitFor();
   await input.fill('abajo({fuerza} / 2)');
   await input.press('Enter');
   await expectText('Fórmula correcta');
+  await page.locator('.fx-btn.fx-bad').waitFor({ state: 'detached' });
+});
+
+await check('campos: buscador y filtros', async () => {
+  await page.getByLabel('Buscar campo').fill('destre');
+  await expectText('1 de 4');
+  if (await page.locator('.fcard').count() !== 1) throw new Error('debería quedar un campo');
+  await page.getByRole('button', { name: 'Quitar filtros' }).click();
+  await page.getByLabel('Filtrar por tipo').selectOption({ label: 'Fórmula' });
+  if (await page.locator('.fcard').count() !== 1) throw new Error('debería quedar la fórmula');
+  await page.getByLabel('Filtrar por tipo').selectOption({ label: 'Todos los tipos' });
+  if (await page.locator('.fcard').count() !== 4) throw new Error('deberían verse los 4');
 });
 
 await check('añade un campo de tabla y su editor de columnas', async () => {
@@ -117,12 +156,13 @@ await check('añade un campo de tabla y su editor de columnas', async () => {
 });
 
 await check('quita un campo tras confirmar', async () => {
-  await page.locator('.frow', { hasText: 'suerte' }).getByRole('button', { name: 'Quitar campo' }).click();
+  await page.locator('.fcard', { hasText: 'suerte' }).getByRole('button', { name: 'Quitar campo' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Quitar campo' }).click();
   await expectText('4 campos');
 });
 
 await check('Escape deshace la edición sin guardar', async () => {
+  await page.locator('.tabs').getByRole('link', { name: 'Datos', exact: true }).click();
   const el = page.getByLabel('Nombre', { exact: true }).first();
   await el.fill('No debería guardarse');
   await el.press('Escape');
@@ -149,13 +189,32 @@ await check('quita un jugador del grupo', async () => {
   await expectText('(1)');
 });
 
-await check('guarda los datos privados de un jugador', async () => {
+await check('jugador: contacto antiguo separado en correo y teléfono (puesta al día)', async () => {
+  await go('jugadores/demo-p1');
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Correo"]')?.value === 'marta@example.com', null, { timeout: 5000 });
+  if (await page.getByLabel('Teléfono', { exact: true }).inputValue() !== '600 000 001') throw new Error('teléfono mal separado');
+});
+
+await check('guarda el contacto y las notas de master de un jugador', async () => {
   await go('jugadores/demo-p2');
-  await fill('Contacto', '600 000 000');
+  await fill('Teléfono', '600 000 000');
+  await fill('Correo', 'Jordi@Example.com');
+  const notes = page.getByLabel('Notas de master');
+  await notes.fill('Llega siempre tarde');
+  await notes.blur();
+  await page.waitForTimeout(300);
   await go('jugadores/demo-p3');
   await go('jugadores/demo-p2');
-  const v = await page.getByLabel('Contacto').inputValue();
-  if (v !== '600 000 000') throw new Error(`contacto: ${v}`);
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Teléfono"]')?.value === '600 000 000', null, { timeout: 3000 });
+  if (await page.getByLabel('Correo', { exact: true }).inputValue() !== 'jordi@example.com') throw new Error('correo sin normalizar');
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Notas de master"]')?.value === 'Llega siempre tarde', null, { timeout: 3000 });
+});
+
+await check('jugador sin usuario: dar acceso desde su página con su correo', async () => {
+  const form = page.locator('section.panel', { hasText: 'Acceso a la web' });
+  if (await form.getByLabel('Correo de Google').inputValue() !== 'jordi@example.com') throw new Error('no propone su correo');
+  await form.getByRole('button', { name: 'Dar acceso' }).click();
+  await form.getByText('jordi@example.com · Jugador').waitFor({ timeout: 3000 });
 });
 
 await check('jugadores: ve sus fichas y se marca como master', async () => {
@@ -221,10 +280,14 @@ await check('layouts: crea un layout con una página en blanco', async () => {
   gameUrl = page.url();
   await page.getByRole('link', { name: 'Layouts' }).click();
   await page.getByRole('button', { name: 'Nuevo layout' }).click();
-  await page.waitForURL(/\/layouts\/.+/);
-  await page.getByRole('button', { name: 'Página', exact: true }).click();
+  await page.waitForURL(/\/layouts\/[^/]+$/);
   await page.getByRole('button', { name: 'En blanco, vertical' }).click();
   await expectText('1000 × 1414 px');
+  // al pulsar la miniatura se edita la página, con el panel a la derecha
+  await page.getByRole('link', { name: 'Editar Página 1' }).click();
+  await page.waitForURL(/\/layouts\/[^/]+\/[^/]+$/);
+  await page.getByRole('link', { name: 'Volver a páginas' }).waitFor();
+  if (await page.getByLabel('Página que se edita').inputValue() === '') throw new Error('sin selector de página');
 });
 
 await check('layouts: dibuja una zona y le asigna un campo', async () => {
@@ -235,6 +298,11 @@ await check('layouts: dibuja una zona y le asigna un campo', async () => {
   await page.mouse.up();
   await page.locator('.zone-panel select').first().selectOption({ label: 'Fuerza' });
   await page.locator('.lz .lz-label', { hasText: 'Fuerza' }).waitFor();
+  await page.locator('.lz.lz-t-selected').waitFor(); // seleccionada: en rojo
+  for (const k of ['X', 'Y', 'Ancho', 'Alto']) {
+    const v = await page.locator('.zone-panel').getByLabel(k, { exact: true }).inputValue();
+    if (!/^\d+$/.test(v)) throw new Error(`${k} = «${v}»: no es un número entero`);
+  }
 });
 
 await check('layouts: zona no imprimible y deshacer', async () => {
@@ -242,8 +310,16 @@ await check('layouts: zona no imprimible y deshacer', async () => {
   await page.getByText('Se imprime').click();
   if (await toggle.isChecked()) throw new Error('debería estar desmarcado');
   await page.locator('.lz.lz-np').waitFor();
+  await page.keyboard.press('Escape'); // sin seleccionar: no imprimible = gris
+  await page.locator('.lz.lz-np.lz-t-hidden').waitFor();
   await page.locator('.lc-inner').press('Control+z');
   await page.locator('.lz.lz-np').waitFor({ state: 'detached' });
+  // campos: filtro usados / sin usar
+  await page.getByRole('button', { name: /^Sin usar/ }).click();
+  if (await page.locator('.palette-item', { hasText: /^Fuerza/ }).count()) throw new Error('Fuerza sale como sin usar');
+  await page.getByRole('button', { name: 'Usados', exact: true }).click();
+  await page.locator('.palette-item', { hasText: /^Fuerza/ }).waitFor();
+  await page.getByRole('button', { name: 'Todos', exact: true }).click();
 });
 
 await check('layouts: añade una página con imagen de plantilla', async () => {
@@ -255,14 +331,48 @@ await check('layouts: añade una página con imagen de plantilla', async () => {
     g.strokeStyle = '#333'; g.strokeRect(40, 40, 720, 520);
     return c.toDataURL('image/png').split(',')[1];
   });
-  await page.getByRole('button', { name: 'Página', exact: true }).click();
+  await page.getByRole('link', { name: 'Volver a páginas' }).click();
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: /Con imagen de plantilla/ }).click(),
   ]);
   await chooser.setFiles({ name: 'plantilla.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await expectText('800 × 600 px · horizontal');
+  await page.locator('.ly-thumb-img img').waitFor(); // miniatura con la imagen de fondo
+});
+
+await check('layouts: nombre y orden de las páginas en las miniaturas', async () => {
+  await page.getByLabel('Nombre de la página 2').fill('Reverso');
+  await page.getByRole('button', { name: 'Mover «Reverso» antes' }).click();
+  if (await page.getByLabel('Nombre de la página 1').inputValue() !== 'Reverso') throw new Error('no ha cambiado el orden');
+  await page.getByRole('button', { name: 'Mover «Reverso» después' }).click();
+  await page.getByRole('link', { name: 'Editar Reverso' }).click();
   await page.locator('.lc-inner img.sheet-bg').waitFor();
+  await page.getByLabel('Página que se edita').locator('option', { hasText: '2 de 2 · Reverso' }).waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Página anterior' }).click();
+  await page.locator('.lz .lz-label', { hasText: 'Fuerza' }).waitFor();
+});
+
+await check('layouts: ver con datos y estilos del layout con vista previa', async () => {
+  await page.getByRole('button', { name: 'Ver con datos' }).click();
+  await page.locator('.ly-chars').getByRole('button', { name: /Ejemplo/ }).waitFor();
+  await page.getByRole('button', { name: 'Estilos', exact: true }).click();
+  await expectText('todas las fichas');
+  // la página de la izquierda cambia en vivo
+  const before = await page.locator('.ly-stage style').first().textContent();
+  await page.getByLabel('Texto general: tipografía').selectOption({ index: 2 });
+  await page.waitForFunction(b => document.querySelector('.ly-stage style')?.textContent !== b, before, { timeout: 3000 });
+  await page.getByRole('button', { name: 'Usar el del juego' }).click();
+  await page.getByRole('button', { name: 'Hecho' }).click();
+  await page.getByRole('button', { name: 'Editar zonas' }).click();
+});
+
+await check('layouts: los layouts antiguos pasan a posiciones enteras', async () => {
+  await go('juegos/demo-g1/layouts/demo-l1/p1');
+  await page.locator('.lz', { hasText: 'Fuerza' }).click();
+  const x = await page.locator('.zone-panel').getByLabel('X', { exact: true }).inputValue();
+  const w = await page.locator('.zone-panel').getByLabel('Ancho', { exact: true }).inputValue();
+  if (x !== '61' || w !== '160') throw new Error(`X = ${x}, ancho = ${w}`);
 });
 
 let sheetUrl = '';
@@ -325,28 +435,60 @@ await check('fichas: jugador y estado en una ventana', async () => {
   await d.waitFor({ state: 'detached', timeout: 3000 });
 });
 
-await check('fichas: notas solo master en ventana, con aviso si hay nota', async () => {
-  await page.getByRole('button', { name: 'Notas solo master', exact: true }).click();
-  const d = page.getByRole('dialog');
-  await d.getByLabel('Notas solo master').fill('Secreto de prueba');
-  await d.getByRole('button', { name: 'Cerrar' }).click(); // la X también guarda
-  await page.waitForTimeout(300);
+await check('fichas: notas de master en la pestaña Historia', async () => {
+  await page.locator('.tabs').getByRole('link', { name: 'Historia', exact: true }).click();
+  await page.waitForURL(/\/historia$/);
+  await expectText('Aún no ha jugado ninguna sesión');
+  await page.getByLabel('Notas de master del personaje').fill('Secreto de prueba');
+  await page.getByLabel('Notas de master del personaje').press('Tab'); // se guarda al salir del cuadro
+  await expectText('Notas guardadas');
   await go('fichas');
-  await page.goto(sheetUrl);
-  await page.getByRole('button', { name: 'Notas solo master (tiene notas)' }).click();
-  if (await page.getByRole('dialog').getByLabel('Notas solo master').inputValue() !== 'Secreto de prueba') throw new Error('no se han guardado');
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.goto(`${sheetUrl}/historia`);
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Notas de master del personaje"]')?.value === 'Secreto de prueba', null, { timeout: 5000 });
+  await page.locator('.tabs').getByRole('link', { name: 'Ficha', exact: true }).click();
+  await page.locator('.sheet-page').waitFor();
+});
+
+await check('fichas: historia de un personaje con sesiones jugadas', async () => {
+  await go('fichas/demo-c1/historia');
+  const e = page.getByRole('article', { name: /Primera sesión/ });
+  await e.waitFor();
+  await e.getByText('Llegan al pueblo costero.').waitFor();
+  await e.getByText('Nota antigua de la sesión').waitFor(); // notas de master de la sesión
+  await e.locator('.photo img').first().waitFor({ timeout: 5000 });
 });
 
 /* ---------- aventuras, partidas y sesiones ---------- */
-await check('aventuras: crea una aventura del juego', async () => {
+await check('aventuras: la nota antigua pasa a notas de master (puesta al día)', async () => {
+  await go('juegos/demo-g1/aventuras');
+  await page.getByRole('button', { name: /Aventura de ejemplo/ }).click();
+  const d = page.getByRole('dialog');
+  await page.waitForFunction(() => document.querySelector('[role=dialog] textarea[placeholder^="Preparación"]')?.value === 'Nota antigua del master', null, { timeout: 5000 });
+  await d.getByRole('button', { name: 'Cancelar' }).click();
+});
+
+await check('aventuras: crea una aventura con un enlace y notas de master', async () => {
   await page.goto(`${gameUrl}/aventuras`);
   await page.getByRole('button', { name: 'Nueva aventura' }).click();
   const d = page.getByRole('dialog');
-  await d.getByLabel('Nombre').fill('Aventura de prueba');
+  await d.getByLabel('Nombre', { exact: true }).fill('Aventura de prueba');
+  await d.getByLabel('Dirección del enlace nuevo').fill('javascript:alert(1)');
+  await d.getByText('Solo se admiten enlaces web').waitFor();
+  await d.getByLabel('Descripción del enlace nuevo').fill('Guion');
+  await d.getByLabel('Dirección del enlace nuevo').fill('docs.example.com/guion');
+  await d.getByRole('button', { name: 'Añadir', exact: true }).click();
+  const open = d.getByRole('link', { name: 'Abrir Guion' });
+  if (await open.getAttribute('href') !== 'https://docs.example.com/guion' || await open.getAttribute('target') !== '_blank') throw new Error('enlace mal');
+  await d.getByPlaceholder('Preparación, cambios, ideas…').fill('El villano es el cura');
   await d.getByRole('button', { name: 'Crear aventura' }).click();
-  await page.getByRole('heading', { name: 'Aventura de prueba' }).waitFor();
+  const card = page.locator('.card', { hasText: 'Aventura de prueba' });
+  await card.waitFor();
+  await card.locator('.chip', { hasText: '1' }).waitFor({ timeout: 3000 });
+  await card.click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Abrir Guion' }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar el enlace Guion' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  await card.locator('.chip', { hasText: /^1$/ }).waitFor({ state: 'detached', timeout: 3000 });
 });
 
 let campaignUrl = '';
@@ -379,8 +521,38 @@ await check('partidas: registra una sesión con su horario de juego', async () =
   await d.getByLabel('Hora de fin').fill('21:30');
   await d.getByLabel('Pausas en minutos').fill('15');
   await expectText('3 h 15 min');
+  await d.getByLabel(/Resumen: qué pasó/).fill('Los personajes llegan al pueblo.');
+  await d.getByLabel(/Notas de master/).fill('No han visto la pista.');
+  // fotos: se añaden tres, se quita una y se mira una en el visor
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), d.getByRole('button', { name: 'Añadir fotos' }).click()]);
+  await chooser.setFiles(await pngs(3));
+  await d.getByText('3 de 10').waitFor();
+  await d.getByRole('button', { name: 'Quitar la foto 2' }).click();
+  await d.getByText('2 de 10').waitFor();
+  await d.getByRole('button', { name: 'Foto 1 de la sesión: ampliar' }).click();
+  await page.getByRole('dialog', { name: /Foto 1 de 2/ }).waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.getByRole('dialog', { name: /Foto 2 de 2/ }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: /Foto 2 de 2/ }).waitFor({ state: 'detached' });
   await d.getByRole('button', { name: 'Guardar' }).click();
   await page.locator('tr', { hasText: 'Primera sesión' }).getByText('3 h 15 min').waitFor();
+  await page.locator('tr', { hasText: 'Primera sesión' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('[role=dialog] textarea')].some(t => t.value === 'No han visto la pista.'), null, { timeout: 3000 });
+  if (await page.getByRole('dialog').locator('.photo img').count() !== 2) throw new Error('no se han guardado las fotos');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+});
+
+await check('partidas: pestaña Historia con resumen, fotos y notas de master', async () => {
+  await page.locator('.tabs').getByRole('link', { name: 'Historia', exact: true }).click();
+  const e = page.getByRole('article', { name: /Primera sesión/ });
+  await e.getByText('Los personajes llegan al pueblo.').waitFor();
+  await e.getByText('No han visto la pista.').waitFor();
+  await e.locator('.photo img').nth(1).waitFor({ timeout: 5000 });
+  await e.getByRole('button', { name: /Foto 2 de/ }).click();
+  await page.getByRole('dialog', { name: /Foto 2 de 2/ }).locator('img').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.tabs').getByRole('link', { name: /Sesiones/ }).click();
 });
 
 let partySheetUrl = '';
@@ -492,6 +664,20 @@ await check('copia de seguridad: descarga e importación (sin vaciar)', async ()
   await expectText('Importado Prueba');
 });
 
+await check('el admin se quita el acceso a los datos de master y deja de verlos', async () => {
+  await go('usuarios');
+  const row = page.locator('tr', { hasText: 'admin@demo.local' });
+  await row.locator('label.toggle', { hasText: 'Sí' }).click();
+  await expectText('Acceso quitado');
+  await row.locator('label.toggle', { hasText: 'No' }).waitFor();
+  if (!(await row.locator('label.toggle', { hasText: 'No' }).locator('input').isDisabled())) throw new Error('el admin se lo podría volver a dar');
+  await go('jugadores/demo-p2');
+  await expectText('Un master te puede dar acceso');
+  if (await page.getByText('Llega siempre tarde').count()) throw new Error('aún ve las notas');
+  await go('ajustes');
+  await expectText('No ves los datos privados de master');
+});
+
 await check('móvil: barra inferior y menú «Más»', async () => {
   await page.setViewportSize({ width: 400, height: 800 });
   await go('');
@@ -506,20 +692,23 @@ await check('móvil: barra inferior y menú «Más»', async () => {
 if (process.argv.includes('--player')) {
   await check('jugadora: entra con su cuenta', async () => {
     await page.setViewportSize({ width: 1400, height: 1000 });
-    await go('');
-    await page.locator('.user-btn').click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByRole('button', { name: 'Entrar con Google' }).click(),
-    ]);
-    await popup.waitForLoadState();
-    await popup.getByText('Add new account').click();
-    await popup.getByLabel('Email').fill('jugadora@demo.local');
-    await popup.getByLabel('Display name').fill('Jugadora Demo');
-    await popup.getByRole('button', { name: /Sign in with Google/ }).click();
+    await login('jugadora@demo.local', 'Jugadora Demo');
     // arriba sale el nombre de su jugador, no el de la cuenta de Google
     await page.locator('.user-btn', { hasText: 'Marta Ejemplo' }).waitFor();
+  });
+
+  await check('jugadora: cambia sus datos de contacto', async () => {
+    await page.locator('.user-btn').click();
+    await page.getByRole('menuitem', { name: 'Mis datos de contacto' }).click();
+    const d = page.getByRole('dialog');
+    await page.waitForFunction(() => document.querySelector('[role=dialog] input[type=email]')?.value === 'marta@example.com', null, { timeout: 5000 });
+    await d.getByLabel('Teléfono').fill('611 222 333');
+    await d.getByRole('button', { name: 'Guardar' }).click();
+    await expectText('Datos de contacto guardados');
+    await page.locator('.user-btn').click();
+    await page.getByRole('menuitem', { name: 'Mis datos de contacto' }).click();
+    await page.waitForFunction(() => document.querySelector('[role=dialog] input[type=tel]')?.value === '611 222 333', null, { timeout: 3000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
   });
 
   await check('jugadora: su inicio con sesiones, fichas, partidas y cifras', async () => {
@@ -544,9 +733,8 @@ if (process.argv.includes('--player')) {
     if (await page.getByText('Partida ajena').count()) throw new Error('ve una partida ajena');
   });
 
-  await check('jugadora: solo cambia los campos del jugador y no ve las notas del master', async () => {
+  await check('jugadora: solo cambia los campos del jugador', async () => {
     if (await page.locator('.sheet-page input').count()) throw new Error('puede escribir en campos que no son suyos');
-    if (await page.getByRole('button', { name: /Notas solo master/ }).count()) throw new Error('ve las notas del master');
     await page.locator('.sheet-page [data-ph="Equipo"]').click();
     await page.getByRole('dialog').locator('textarea').fill('- Cuerda\n- Antorcha');
     await page.getByRole('button', { name: 'Hecho' }).click();
@@ -554,6 +742,18 @@ if (process.argv.includes('--player')) {
     await go('fichas');
     await page.goto(`${BASE}/#/fichas/demo-c1`);
     await page.locator('.sheet-page li', { hasText: 'Antorcha' }).waitFor();
+  });
+
+  await check('jugadora: historia de su ficha y de su partida, sin notas de master', async () => {
+    await go('fichas/demo-c1/historia');
+    const e = page.getByRole('article', { name: /Primera sesión/ });
+    await e.getByText('Llegan al pueblo costero.').waitFor();
+    await e.locator('.photo img').first().waitFor({ timeout: 5000 }); // la foto se puede leer (reglas)
+    if (await page.getByLabel('Notas de master del personaje').count()) throw new Error('ve las notas del personaje');
+    if (await page.getByText('Nota antigua de la sesión').count()) throw new Error('ve las notas de la sesión');
+    await go('partidas/demo-cp1/historia');
+    await page.getByRole('article', { name: /Primera sesión/ }).getByText('Llegan al pueblo costero.').waitFor();
+    if (await page.getByText('Notas de master').count()) throw new Error('ve las notas de master');
   });
 
   await check('jugadora: no ve las secciones de admin y master', async () => {
@@ -579,6 +779,37 @@ if (process.argv.includes('--player')) {
     await expectText('Tus estadísticas');
     await expectText('Sesiones jugadas');
     if (await page.getByLabel('Grupo', { exact: true }).count()) throw new Error('filtra por grupo');
+  });
+}
+
+/* ---------- como master: usuarios y acceso del admin a los datos de master ---------- */
+if (process.argv.includes('--master')) {
+  await check('master: entra, ve Usuarios y no puede cambiar a los admin ni a sí mismo', async () => {
+    await login('master@example.com', 'Master Demo');
+    await page.locator('.rail').getByRole('link', { name: 'Usuarios', exact: true }).click();
+    const admin = page.locator('tr', { hasText: 'admin@demo.local' });
+    await admin.waitFor();
+    if (await admin.getByLabel('Rol').count()) throw new Error('puede cambiar el rol de un admin');
+    if (await admin.getByRole('button', { name: /Dar de baja/ }).count()) throw new Error('puede dar de baja a un admin');
+    const self = page.locator('tr', { hasText: 'master@example.com' });
+    if (await self.getByLabel('Rol').count()) throw new Error('puede cambiarse el rol');
+    const roles = await page.locator('form.panel').getByRole('combobox', { name: /^Rol/ }).locator('option').allTextContents();
+    if (roles.includes('Admin')) throw new Error('puede dar el rol de admin');
+  });
+
+  await check('master: da al admin acceso a los datos de master', async () => {
+    const admin = page.locator('tr', { hasText: 'admin@demo.local' });
+    await admin.locator('label.toggle', { hasText: 'No' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Dar acceso' }).click();
+    await expectText('Acceso dado');
+    await admin.locator('label.toggle', { hasText: 'Sí' }).waitFor();
+  });
+
+  await check('master: ve las notas de master y el contacto que cambió la jugadora', async () => {
+    await go('jugadores/demo-p1');
+    await page.waitForFunction(() => document.querySelector('input[aria-label="Teléfono"]')?.value === '611 222 333', null, { timeout: 5000 });
+    await go('jugadores/demo-p2');
+    await page.waitForFunction(() => document.querySelector('textarea[aria-label="Notas de master"]')?.value === 'Llega siempre tarde', null, { timeout: 5000 });
   });
 }
 

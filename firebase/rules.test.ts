@@ -44,7 +44,12 @@ beforeEach(async () => {
 
     await put('games/g1', { name: 'Juego de prueba', playerEditableKeys: ['notes', 'equipment'] });
     await put('players/p1', { name: 'Jugadora', active: true });
-    await put('playerNotes/p1', { contact: 'privado', notes: 'privado' });
+    await put('playerNotes/p1', { notes: 'privado' });
+    await put('playerContacts/p1', { email: 'jugadora@example.com', phone: '' });
+    await put('adventureNotes/a1', { notes: 'secreto', links: [{ url: 'https://example.com/', description: 'Preparación' }] });
+    await put('sessionNotes/s1', { notes: 'secreto' });
+    await put('sessionImages/f1', { sessionId: 's1', campaignId: 'k1', image: 'data:…', width: 10, height: 10 });
+    await put('sessionImages/f2', { sessionId: 's2', campaignId: 'k2', image: 'data:…', width: 10, height: 10 });
     await put('characters/c1', { gameId: 'g1', playerId: 'p1', name: 'Heroína', values: { name: 'Heroína', notes: '', 'might.pool': '10' } });
     await put('characters/c2', { gameId: 'g1', playerId: 'p2', name: 'Otro', values: { name: 'Otro' } });
     await put('layouts/l1', { gameId: 'g1', name: 'Layout', paper: 'A4', pages: [] });
@@ -87,23 +92,110 @@ describe('usuarios', () => {
     await assertSucceeds(getDoc(doc(as(PLAYER), `users/${PLAYER}`)));
     await assertSucceeds(getDoc(doc(as(STRANGER), `users/${STRANGER}`))); // para saber que no tiene acceso
   });
-  it('nadie salvo admin lee los demás', async () => {
+  it('admin y master leen los demás; un jugador no', async () => {
     await assertFails(getDoc(doc(as(PLAYER), `users/${ADMIN}`)));
-    await assertFails(getDoc(doc(as(MASTER), `users/${PLAYER}`)));
+    await assertSucceeds(getDoc(doc(as(MASTER), `users/${PLAYER}`)));
+    await assertSucceeds(getDocs(collection(as(MASTER), 'users')));
     await assertSucceeds(getDoc(doc(as(ADMIN), `users/${PLAYER}`)));
   });
-  it('solo admin da de alta, con un rol válido', async () => {
+  it('admin da de alta con un rol válido; un desconocido no', async () => {
     await assertSucceeds(setDoc(doc(as(ADMIN), 'users/nuevo@example.com'), { role: 'player', active: true, playerId: 'p9' }));
     await assertFails(setDoc(doc(as(ADMIN), 'users/raro@example.com'), { role: 'dios', active: true }));
-    await assertFails(setDoc(doc(as(MASTER), 'users/nuevo2@example.com'), { role: 'player', active: true }));
     await assertFails(setDoc(doc(as(STRANGER), `users/${STRANGER}`), { role: 'admin', active: true }));
+  });
+  it('master da de alta masters y jugadores, nunca admins', async () => {
+    await assertSucceeds(setDoc(doc(as(MASTER), 'users/nuevo2@example.com'), { role: 'player', active: true, playerId: 'p9' }));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'users/nuevo3@example.com'), { role: 'master', active: true }));
+    await assertFails(setDoc(doc(as(MASTER), 'users/nuevo4@example.com'), { role: 'admin', active: true }));
+    await assertFails(setDoc(doc(as(MASTER), 'users/nuevo5@example.com'), { role: 'player', active: true, masterDataAccess: true }));
+  });
+  it('master cambia, desactiva y da de baja a masters y jugadores, no a admins ni a sí mismo', async () => {
+    const db = as(MASTER);
+    await assertSucceeds(updateDoc(doc(db, `users/${PLAYER}`), { role: 'master' }));
+    await assertSucceeds(updateDoc(doc(db, `users/${OTHER_PLAYER}`), { active: false }));
+    await assertFails(updateDoc(doc(db, `users/${OTHER_PLAYER}`), { role: 'admin' }));
+    await assertFails(updateDoc(doc(db, `users/${ADMIN}`), { active: false }));
+    await assertFails(updateDoc(doc(db, `users/${ADMIN}`), { role: 'player' }));
+    await assertFails(deleteDoc(doc(db, `users/${ADMIN}`)));
+    await assertFails(updateDoc(doc(db, `users/${MASTER}`), { active: false }));
+    await assertFails(deleteDoc(doc(db, `users/${MASTER}`)));
+    await assertSucceeds(deleteDoc(doc(db, `users/${INACTIVE}`)));
   });
   it('un jugador no se sube el rol', async () => {
     await assertFails(updateDoc(doc(as(PLAYER), `users/${PLAYER}`), { role: 'admin' }));
   });
-  it('admin no se borra a sí mismo', async () => {
+  it('admin no se borra ni se cambia el rol a sí mismo', async () => {
     await assertFails(deleteDoc(doc(as(ADMIN), `users/${ADMIN}`)));
+    await assertFails(updateDoc(doc(as(ADMIN), `users/${ADMIN}`), { role: 'master' }));
     await assertSucceeds(deleteDoc(doc(as(ADMIN), `users/${INACTIVE}`)));
+  });
+});
+
+describe('datos privados de master (D58)', () => {
+  const privateDocs = ['characterNotes/c1', 'playerNotes/p1', 'adventureNotes/a1', 'sessionNotes/s1'];
+  it('el master los lee y escribe', async () => {
+    const db = as(MASTER);
+    for (const p of privateDocs) {
+      await assertSucceeds(getDoc(doc(db, p)));
+      await assertSucceeds(setDoc(doc(db, p), { notes: 'x' }));
+    }
+  });
+  it('el admin sin acceso no los lee ni los escribe, pero puede borrarlos (al borrar una ficha, una aventura…)', async () => {
+    const db = as(ADMIN);
+    for (const p of privateDocs) {
+      await assertFails(getDoc(doc(db, p)));
+      await assertFails(setDoc(doc(db, p), { notes: 'x' }));
+    }
+    await assertSucceeds(deleteDoc(doc(db, 'adventureNotes/a1')));
+  });
+  it('el admin no se da acceso; el master se lo da y se lo quita; el admin se lo puede quitar', async () => {
+    await assertFails(updateDoc(doc(as(ADMIN), `users/${ADMIN}`), { masterDataAccess: true }));
+    await assertFails(setDoc(doc(as(ADMIN), 'users/otro-admin@example.com'), { role: 'admin', active: true, masterDataAccess: true }));
+    await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true }));
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'characterNotes/c1')));
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'adventureNotes/a1'), { notes: 'y', links: [] }));
+    await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: false }));
+    await assertFails(getDoc(doc(as(ADMIN), 'characterNotes/c1')));
+    await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true }));
+    await assertSucceeds(updateDoc(doc(as(ADMIN), `users/${ADMIN}`), { masterDataAccess: false }));
+  });
+  it('un master solo toca el acceso de un admin, nada más de él', async () => {
+    await assertFails(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true, active: false }));
+    await assertFails(updateDoc(doc(as(MASTER), `users/${PLAYER}`), { masterDataAccess: true }));
+  });
+  it('un jugador no los ve', async () => {
+    for (const p of privateDocs) await assertFails(getDoc(doc(as(PLAYER), p)));
+  });
+});
+
+describe('fotos de las sesiones', () => {
+  it('el jugador ve las fotos de sus sesiones, no las de otras, y no las sube', async () => {
+    const db = as(PLAYER);
+    await assertSucceeds(getDoc(doc(db, 'sessionImages/f1')));
+    await assertFails(getDoc(doc(db, 'sessionImages/f2')));
+    await assertFails(setDoc(doc(db, 'sessionImages/f3'), { sessionId: 's1', campaignId: 'k1', image: 'x', width: 1, height: 1 }));
+  });
+  it('admin y master las suben y borran', async () => {
+    await assertSucceeds(setDoc(doc(as(MASTER), 'sessionImages/f3'), { sessionId: 's1', campaignId: 'k1', image: 'x', width: 1, height: 1 }));
+    await assertSucceeds(deleteDoc(doc(as(ADMIN), 'sessionImages/f3')));
+  });
+});
+
+describe('contacto de los jugadores', () => {
+  it('lo ven admin y master', async () => {
+    await assertSucceeds(getDoc(doc(as(ADMIN), 'playerContacts/p1')));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'playerContacts/p2'), { email: 'otro@example.com', phone: '' }));
+  });
+  it('el jugador ve y cambia el suyo, solo correo y teléfono', async () => {
+    const db = as(PLAYER);
+    await assertSucceeds(getDoc(doc(db, 'playerContacts/p1')));
+    await assertSucceeds(setDoc(doc(db, 'playerContacts/p1'), { email: 'nuevo@example.com', phone: '600 000 000', updatedBy: PLAYER }));
+    await assertFails(setDoc(doc(db, 'playerContacts/p1'), { email: 'x@example.com', phone: '', notes: 'colado' }));
+    await assertFails(deleteDoc(doc(db, 'playerContacts/p1')));
+  });
+  it('un jugador no ve el contacto de otro', async () => {
+    await assertFails(getDoc(doc(as(OTHER_PLAYER), 'playerContacts/p1')));
+    await assertFails(setDoc(doc(as(OTHER_PLAYER), 'playerContacts/p1'), { email: 'x@example.com', phone: '' }));
   });
 });
 
@@ -192,7 +284,7 @@ describe('jugador', () => {
     await assertFails(getDoc(doc(db, 'sessions/s2')));
     await assertSucceeds(getDocs(query(collection(db, 'sessions'), where('memberIds', 'array-contains', 'p1'))));
     await assertFails(updateDoc(doc(db, 'campaigns/k1'), { name: 'Cambiada' }));
-    await assertFails(updateDoc(doc(db, 'sessions/s1'), { notes: 'x' }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1'), { summary: 'x' }));
   });
   it('lee los datos comunes pero no los escribe', async () => {
     const db = as(PLAYER);

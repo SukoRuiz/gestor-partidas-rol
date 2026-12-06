@@ -43,6 +43,14 @@ const PATHS = {
   left: 'M15 6l-6 6 6 6',
   right: 'M9 6l6 6-6 6',
   type: 'M5 6V4h14v2M12 4v16M9 20h6',
+  unlock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.7-1.5',
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
+  phone: 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  fx: 'M16 4.5a3 3 0 0 0-4.2 1.7L8.2 18.4A3 3 0 0 1 4 20M7.5 10h8',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8z',
+  chevDown: 'M6 9l6 6 6-6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

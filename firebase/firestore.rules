@@ -4,12 +4,15 @@ rules_version = '2';
 //
 // - Acceso: colección users/{correo en minúsculas} con { role: 'admin' | 'master' | 'player', playerId, active }.
 //   Quien entra con Google y no está en users (o no está activo) no puede leer ni escribir nada.
-// - admin y master ("staff") leen y escriben todo; solo admin gestiona users.
+// - admin y master ("staff") leen y escriben todo, salvo los datos privados de master; gestionan users
+//   (el master, solo masters y jugadores).
+// - Datos privados de master (notas de jugadores, fichas, aventuras y sesiones; enlaces de aventuras):
+//   solo masters y los admins a los que un master da acceso (users.masterDataAccess). D58.
 // - player: lee sus fichas, las partidas y sesiones donde juega (memberIds) y los datos comunes
-//   (juegos, layouts, aventuras, grupos, nombres de jugadores); modifica solo el retrato de sus fichas
-//   y los valores de los campos que el juego marca como editables (games.playerEditableKeys), y la copia
-//   del nombre si el campo nombre del juego (games.nameFieldKey) es uno de ellos.
-// - Lo privado (contacto y notas de jugadores, notas "solo master" de fichas) va en colecciones aparte.
+//   (juegos, layouts, aventuras, grupos, nombres de jugadores); modifica solo el retrato de sus fichas,
+//   su contacto y los valores de los campos que el juego marca como editables (games.playerEditableKeys),
+//   y la copia del nombre si el campo nombre del juego (games.nameFieldKey) es uno de ellos.
+// - Lo privado va en colecciones aparte (Firestore no oculta parte de un documento).
 // - Cualquier colección no listada aquí queda cerrada.
 //
 // Pruebas: npm run test:rules (emulador local).
@@ -40,13 +43,42 @@ service cloud.firestore {
         && characterDoc(id).playerId == myPlayerId();
     }
 
+    // ---------- datos privados de master (D58) ----------
+    // Los masters; un admin, solo si un master le ha dado acceso (masterDataAccess en su usuario).
+    function isMaster() { return isActive() && me().role == 'master'; }
+    function seesMasterData() {
+      return isMaster() || (isAdmin() && me().get('masterDataAccess', false) == true);
+    }
+
     // ---------- usuarios ----------
-    match /users/{email} {
-      allow read: if (signedIn() && email == myEmail()) || isAdmin();
-      allow create, update: if isAdmin()
-        && request.resource.data.role in ['admin', 'master', 'player']
+    // El admin gestiona a todos (pero no se cambia el rol a sí mismo y nunca se da acceso a los datos de master).
+    // El master gestiona a masters y jugadores (no a sí mismo ni a los admin) y es quien da o quita a un
+    // admin el acceso a los datos de master.
+    function validUser() {
+      return request.resource.data.role in ['admin', 'master', 'player']
         && request.resource.data.active is bool;
-      allow delete: if isAdmin() && email != myEmail();
+    }
+    function accessOf(d) { return d.get('masterDataAccess', false); }
+    function changedUser() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function notMe(email) { return email != myEmail(); }
+    function peerRole(d) { return d.role in ['master', 'player']; }
+    match /users/{email} {
+      allow read: if (signedIn() && email == myEmail()) || isStaff();
+      allow create: if validUser() && accessOf(request.resource.data) == false && (
+        isAdmin()
+        || (isMaster() && notMe(email) && peerRole(request.resource.data))
+      );
+      allow update: if validUser() && (
+        (isAdmin()
+          && (notMe(email) || request.resource.data.role == resource.data.role)
+          // el admin puede quitar el acceso, nunca darlo
+          && (accessOf(request.resource.data) == false || accessOf(resource.data) == true))
+        || (isMaster() && notMe(email) && peerRole(resource.data) && peerRole(request.resource.data)
+          && !changedUser().hasAny(['masterDataAccess']))
+        || (isMaster() && resource.data.role == 'admin'
+          && changedUser().hasOnly(['masterDataAccess', 'updatedAt', 'updatedBy']))
+      );
+      allow delete: if notMe(email) && (isAdmin() || (isMaster() && peerRole(resource.data)));
     }
 
     // ---------- fichas ----------
@@ -72,7 +104,8 @@ service cloud.firestore {
       allow read, write: if isStaff() || ownsCharacterId(id);
     }
     match /characterNotes/{id} {
-      allow read, write: if isStaff();
+      allow read, create, update: if seesMasterData();
+      allow delete: if isStaff(); // al borrar la ficha (borrar no deja ver nada)
     }
 
     // ---------- partidas y sesiones ----------
@@ -84,14 +117,36 @@ service cloud.firestore {
       allow read: if isStaff() || (isPlayer() && myPlayerId() in resource.data.memberIds);
       allow write: if isStaff();
     }
+    match /sessionNotes/{id} {
+      allow read, create, update: if seesMasterData();
+      allow delete: if isStaff();
+    }
+    // fotos de las sesiones: las ve quien ve su sesión (se leen de una en una, por id)
+    match /sessionImages/{id} {
+      allow read: if isStaff() || (isPlayer()
+        && myPlayerId() in get(/databases/$(database)/documents/sessions/$(resource.data.sessionId)).data.memberIds);
+      allow write: if isStaff();
+    }
 
     // ---------- jugadores ----------
     match /players/{id} {
       allow read: if isActive();
       allow write: if isStaff();
     }
+    // contacto: admin, masters y el propio jugador (que lo puede cambiar); nadie más
+    match /playerContacts/{id} {
+      allow read: if isStaff() || (isPlayer() && myPlayerId() == id);
+      allow delete: if isStaff();
+      allow create, update: if isStaff() || (
+        isPlayer() && myPlayerId() == id
+        && request.resource.data.keys().hasOnly(['email', 'phone', 'createdAt', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('email', '') is string && request.resource.data.get('email', '').size() <= 200
+        && request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() <= 100
+      );
+    }
     match /playerNotes/{id} {
-      allow read, write: if isStaff();
+      allow read, create, update: if seesMasterData();
+      allow delete: if isStaff();
     }
 
     // ---------- datos comunes: los lee cualquier usuario activo, los escribe el staff ----------
@@ -110,6 +165,10 @@ service cloud.firestore {
     match /adventures/{id} {
       allow read: if isActive();
       allow write: if isStaff();
+    }
+    match /adventureNotes/{id} {
+      allow read, create, update: if seesMasterData();
+      allow delete: if isStaff();
     }
     match /groups/{id} {
       allow read: if isActive();

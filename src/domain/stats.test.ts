@@ -12,7 +12,7 @@ const camp = (id: string, extra: Partial<WithId<Campaign>> = {}): WithId<Campaig
 });
 let n = 0;
 const sess = (campaignId: string, date: string, extra: Partial<Session> = {}): WithId<Session> => ({
-  id: `s${++n}`, campaignId, memberIds: [], date, status: 'played', title: '', actualStart: '', actualEnd: '', attendance: {}, notes: '', ...extra,
+  id: `s${++n}`, campaignId, memberIds: [], date, status: 'played', title: '', actualStart: '', actualEnd: '', attendance: {}, summary: '', ...extra,
 });
 
 const cs = [

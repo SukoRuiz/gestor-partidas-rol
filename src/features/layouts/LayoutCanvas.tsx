@@ -1,9 +1,11 @@
 /* Lienzo del editor de layouts: la imagen de la página y, encima, las zonas de datos.
  *  - Arrastrar en un hueco: dibuja una zona nueva.
  *  - Arrastrar una zona: moverla; sus esquinas: cambiar el tamaño; en las tablas, las separaciones de columnas.
- *  - Teclado: flechas mueven (Mayús ×10), Alt+flechas cambian el tamaño, Supr borra, Ctrl+D duplica. */
+ *  - Teclado: flechas mueven (Mayús ×10), Alt+flechas cambian el tamaño, Supr borra, Ctrl+D duplica.
+ * Posiciones y tamaños en px enteros. Colores (D63): amarillo normal, verde editable por el jugador, gris no imprimible,
+ * rojo seleccionada; el borde conserva el color del tipo de campo. */
 import type { FieldDef, LayoutPage, Zone } from '@/domain/types';
-import { clamp, dragDivider, fieldOf, fitInPage, tableColumns, tableRows } from '@/domain/layouts';
+import { MIN_ZONE, clamp, dragDivider, fieldOf, fitInPage, tableColumns, tableRows, zoneBorderTone, zoneTone } from '@/domain/layouts';
 
 export type Rect = Pick<Zone, 'x' | 'y' | 'w' | 'h'>;
 type Handle = 'nw' | 'ne' | 'sw' | 'se';
@@ -22,7 +24,7 @@ export interface CanvasProps {
 }
 
 const px = (n: number) => `${n}px`;
-const r2 = (v: number) => Math.round(v * 2) / 2;
+const r = Math.round;
 
 export function LayoutCanvas(p: CanvasProps) {
   const { page, scale } = p;
@@ -71,13 +73,13 @@ export function LayoutCanvas(p: CanvasProps) {
         if (f) zonePatch(z => ({ ...z, columns: dragDivider(start, f, divider, dx) }));
       } else if (handle) {
         let { x, y, w, h } = start;
-        if (handle.includes('w')) { x = clamp(start.x + dx, 0, start.x + start.w - 4); w = start.w + start.x - x; }
-        if (handle.includes('e')) w = clamp(start.w + dx, 4, page.width - start.x);
-        if (handle.includes('n')) { y = clamp(start.y + dy, 0, start.y + start.h - 4); h = start.h + start.y - y; }
-        if (handle.includes('s')) h = clamp(start.h + dy, 4, page.height - start.y);
-        zonePatch(z => ({ ...z, x: r2(x), y: r2(y), w: r2(w), h: r2(h) }));
+        if (handle.includes('w')) { x = r(clamp(start.x + dx, 0, start.x + start.w - MIN_ZONE)); w = start.w + start.x - x; }
+        if (handle.includes('e')) w = r(clamp(start.w + dx, MIN_ZONE, page.width - start.x));
+        if (handle.includes('n')) { y = r(clamp(start.y + dy, 0, start.y + start.h - MIN_ZONE)); h = start.h + start.y - y; }
+        if (handle.includes('s')) h = r(clamp(start.h + dy, MIN_ZONE, page.height - start.y));
+        zonePatch(z => ({ ...z, x, y, w, h }));
       } else {
-        zonePatch(z => ({ ...z, x: r2(clamp(start.x + dx, 0, page.width - z.w)), y: r2(clamp(start.y + dy, 0, page.height - z.h)) }));
+        zonePatch(z => ({ ...z, x: r(clamp(start.x + dx, 0, page.width - z.w)), y: r(clamp(start.y + dy, 0, page.height - z.h)) }));
       }
     };
     const up = (ev: PointerEvent) => {
@@ -87,8 +89,8 @@ export function LayoutCanvas(p: CanvasProps) {
       if (!draw) return;
       draw.remove();
       const q = P(ev);
-      const r = { x: Math.min(p0.x, q.x), y: Math.min(p0.y, q.y), w: Math.abs(q.x - p0.x), h: Math.abs(q.y - p0.y) };
-      if (r.w >= 4 && r.h >= 4) p.onDraw(fitInPage(r, page));
+      const rect = { x: Math.min(p0.x, q.x), y: Math.min(p0.y, q.y), w: Math.abs(q.x - p0.x), h: Math.abs(q.y - p0.y) };
+      if (rect.w >= MIN_ZONE && rect.h >= MIN_ZONE) p.onDraw(fitInPage(rect, page));
       else p.onSelect(null);
     };
     inner.addEventListener('pointermove', move);
@@ -110,7 +112,7 @@ export function LayoutCanvas(p: CanvasProps) {
 
 function ZoneBox({ z, field, selected }: { z: Zone; field: FieldDef | null; selected: boolean }) {
   const label = field ? field.label : z.field ? `Campo borrado (${z.field})` : 'Sin campo';
-  const cls = `lz lz-${z.kind}${field ? '' : ' lz-nofield'}${z.printable ? '' : ' lz-np'}${selected ? ' sel' : ''}`;
+  const cls = `lz lz-${z.kind} lz-t-${zoneTone(z, field, selected)} lz-b-${zoneBorderTone(field)}${z.printable ? '' : ' lz-np'}${selected ? ' sel' : ''}`;
   let extra = null;
   if (z.kind === 'table' && field) {
     const cols = tableColumns(z, field);
@@ -135,7 +137,7 @@ function ZoneBox({ z, field, selected }: { z: Zone; field: FieldDef | null; sele
   }
   return (
     <div class={cls} data-zone={z.id} style={{ left: px(z.x), top: px(z.y), width: px(z.w), height: px(z.h) }}
-      title={`${label}${z.printable ? '' : ' · no se imprime'}`}>
+      title={`${label}${field?.playerEditable ? ' · lo edita el jugador' : ''}${z.printable ? '' : ' · no se imprime'}`}>
       {extra}
       <span class="lz-label">{label}</span>
       {selected && (['nw', 'ne', 'sw', 'se'] as const).map(h => <i key={h} class={`lz-h lz-${h}`} data-handle={h} />)}

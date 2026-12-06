@@ -1,5 +1,6 @@
 /* Editor del estilo de los textos de las fichas (D20): general y por elemento de Markdown, con vista previa.
  * Lo que se deja «Heredado» toma el valor de lo de arriba (del juego, o el de por defecto de la app). */
+import type { ComponentChildren } from 'preact';
 import type { TextElement, TextElementStyle, TextStyle } from '@/domain/types';
 import { FONTS, STYLE_SAMPLE, TEXT_ELEMENTS, mergeTextStyle } from '@/domain/textStyle';
 import { renderMarkdown } from '@/domain/markdown';
@@ -7,7 +8,7 @@ import { SheetStyle, useScope } from '@/sheet/common';
 
 type Key = keyof TextElementStyle;
 
-export function StyleEditor({ value, inherited, onChange, inheritFrom }: {
+export function StyleEditor({ value, inherited, onChange, inheritFrom, compact = false }: {
   /** Lo que define este nivel (juego o layout). */
   value: TextStyle | undefined;
   /** Lo que hereda (por defecto de la app, o la app + el juego). */
@@ -15,6 +16,8 @@ export function StyleEditor({ value, inherited, onChange, inheritFrom }: {
   onChange: (v: TextStyle | undefined) => void;
   /** De dónde viene lo heredado: "del estilo del juego"… */
   inheritFrom: string;
+  /** Para un panel estrecho: cada elemento en un bloque plegable y sin vista previa (la da la propia página). */
+  compact?: boolean;
 }) {
   const scope = useScope();
   const own: TextStyle = value ?? { base: {}, elements: {} };
@@ -36,59 +39,77 @@ export function StyleEditor({ value, inherited, onChange, inheritFrom }: {
     const mine = el === 'base' ? own.base : own.elements[el] ?? {};
     const inh = el === 'base' ? inherited.base : inherited.elements[el] ?? {};
     const isBase = el === 'base';
+    const cells: [string, ComponentChildren][] = [
+      ['Tipografía', (
+            <select class="input input-sm" aria-label={`${label}: tipografía`} value={mine.fontFamily ?? ''}
+              onChange={e => set(el, 'fontFamily', (e.currentTarget as HTMLSelectElement).value || undefined)}>
+              <option value="">{inherit(FONTS.find(f => f.id === inh.fontFamily)?.label.split(' (')[0])}</option>
+              {FONTS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>
+      )],
+      ['Tamaño', (
+            <NumberBox label={`${label}: tamaño`} value={mine.fontSize} placeholder={inh.fontSize} step={isBase ? 0.5 : 0.05}
+              min={isBase ? 5 : 0.3} max={isBase ? 40 : 4} onChange={v => set(el, 'fontSize', v)} />
+      )],
+      ['Color', (
+            <ColorBox label={`${label}: color`} value={mine.color} inherited={inh.color} onChange={v => set(el, 'color', v)} />
+      )],
+      ['Peso', (
+            <select class="input input-sm" aria-label={`${label}: peso`} value={mine.fontWeight ? String(mine.fontWeight) : ''}
+              onChange={e => set(el, 'fontWeight', Number((e.currentTarget as HTMLSelectElement).value) || undefined)}>
+              <option value="">{inherit(inh.fontWeight ? (inh.fontWeight >= 600 ? 'negrita' : 'normal') : undefined)}</option>
+              <option value="400">Normal</option>
+              <option value="600">Seminegrita</option>
+              <option value="800">Negrita</option>
+            </select>
+      )],
+      ['Estilo', (
+            <select class="input input-sm" aria-label={`${label}: estilo`} value={mine.fontStyle ?? ''}
+              onChange={e => set(el, 'fontStyle', ((e.currentTarget as HTMLSelectElement).value || undefined) as TextElementStyle['fontStyle'])}>
+              <option value="">{inherit(inh.fontStyle === 'italic' ? 'cursiva' : inh.fontStyle ? 'normal' : undefined)}</option>
+              <option value="normal">Normal</option>
+              <option value="italic">Cursiva</option>
+            </select>
+      )],
+      ['Mayúsculas', (
+            <select class="input input-sm" aria-label={`${label}: mayúsculas`} value={mine.textTransform ?? ''}
+              onChange={e => set(el, 'textTransform', ((e.currentTarget as HTMLSelectElement).value || undefined) as TextElementStyle['textTransform'])}>
+              <option value="">{inherit(inh.textTransform ? TRANSFORM[inh.textTransform] : undefined)}</option>
+              {Object.entries(TRANSFORM).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+      )],
+      [isBase ? 'Interlineado' : 'Espacio antes', isBase
+        ? <NumberBox label={`${label}: interlineado`} value={mine.lineHeight} placeholder={inh.lineHeight} step={0.05} min={0.8} max={3} onChange={v => set(el, 'lineHeight', v)} />
+        : <NumberBox label={`${label}: espacio antes`} value={mine.marginTop} placeholder={inh.marginTop} step={0.05} min={0} max={3} onChange={v => set(el, 'marginTop', v)} />],
+      ['Espacio después', !isBase && <NumberBox label={`${label}: espacio después`} value={mine.marginBottom} placeholder={inh.marginBottom} step={0.05} min={0} max={3} onChange={v => set(el, 'marginBottom', v)} />],
+    ];
+    if (compact) {
+      return (
+        <details key={el} class="style-block" open={isBase}>
+          <summary class="field-label">{label}</summary>
+          <div class="grid2">
+            {cells.filter(([, n]) => n).map(([h, n]) => <label key={h} class="field-main"><span class="field-label">{h}</span>{n}</label>)}
+          </div>
+        </details>
+      );
+    }
     return (
       <tr key={el}>
         <th scope="row">{label}</th>
-        <td>
-          <select class="input input-sm" aria-label={`${label}: tipografía`} value={mine.fontFamily ?? ''}
-            onChange={e => set(el, 'fontFamily', (e.currentTarget as HTMLSelectElement).value || undefined)}>
-            <option value="">{inherit(FONTS.find(f => f.id === inh.fontFamily)?.label.split(' (')[0])}</option>
-            {FONTS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-          </select>
-        </td>
-        <td>
-          <NumberBox label={`${label}: tamaño`} value={mine.fontSize} placeholder={inh.fontSize} step={isBase ? 0.5 : 0.05}
-            min={isBase ? 5 : 0.3} max={isBase ? 40 : 4} onChange={v => set(el, 'fontSize', v)} />
-        </td>
-        <td>
-          <ColorBox label={`${label}: color`} value={mine.color} inherited={inh.color} onChange={v => set(el, 'color', v)} />
-        </td>
-        <td>
-          <select class="input input-sm" aria-label={`${label}: peso`} value={mine.fontWeight ? String(mine.fontWeight) : ''}
-            onChange={e => set(el, 'fontWeight', Number((e.currentTarget as HTMLSelectElement).value) || undefined)}>
-            <option value="">{inherit(inh.fontWeight ? (inh.fontWeight >= 600 ? 'negrita' : 'normal') : undefined)}</option>
-            <option value="400">Normal</option>
-            <option value="600">Seminegrita</option>
-            <option value="800">Negrita</option>
-          </select>
-        </td>
-        <td>
-          <select class="input input-sm" aria-label={`${label}: estilo`} value={mine.fontStyle ?? ''}
-            onChange={e => set(el, 'fontStyle', ((e.currentTarget as HTMLSelectElement).value || undefined) as TextElementStyle['fontStyle'])}>
-            <option value="">{inherit(inh.fontStyle === 'italic' ? 'cursiva' : inh.fontStyle ? 'normal' : undefined)}</option>
-            <option value="normal">Normal</option>
-            <option value="italic">Cursiva</option>
-          </select>
-        </td>
-        <td>
-          <select class="input input-sm" aria-label={`${label}: mayúsculas`} value={mine.textTransform ?? ''}
-            onChange={e => set(el, 'textTransform', ((e.currentTarget as HTMLSelectElement).value || undefined) as TextElementStyle['textTransform'])}>
-            <option value="">{inherit(inh.textTransform ? TRANSFORM[inh.textTransform] : undefined)}</option>
-            {Object.entries(TRANSFORM).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-        </td>
-        <td>
-          {isBase
-            ? <NumberBox label={`${label}: interlineado`} value={mine.lineHeight} placeholder={inh.lineHeight} step={0.05} min={0.8} max={3} onChange={v => set(el, 'lineHeight', v)} />
-            : <NumberBox label={`${label}: espacio antes`} value={mine.marginTop} placeholder={inh.marginTop} step={0.05} min={0} max={3} onChange={v => set(el, 'marginTop', v)} />}
-        </td>
-        <td>
-          {!isBase && <NumberBox label={`${label}: espacio después`} value={mine.marginBottom} placeholder={inh.marginBottom} step={0.05} min={0} max={3} onChange={v => set(el, 'marginBottom', v)} />}
-        </td>
+        {cells.map(([h, n]) => <td key={h}>{n}</td>)}
       </tr>
     );
   };
 
+  if (compact) {
+    return (
+      <div class="style-editor style-compact">
+        {row('base', 'Texto general')}
+        {TEXT_ELEMENTS.map(e => row(e.id, e.label))}
+        <p class="muted small">Lo que dejas en «Heredado» se toma {inheritFrom}.</p>
+      </div>
+    );
+  }
   return (
     <div class="style-editor">
       <SheetStyle style={effective} scope={scope} />

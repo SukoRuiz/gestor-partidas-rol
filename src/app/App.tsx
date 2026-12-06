@@ -9,6 +9,8 @@ import { Avatar, Loading } from '@/ui/bits';
 import { ConfirmHost, Toasts } from '@/ui/feedback';
 import { HomePage } from '@/features/home/HomePage';
 import { startMemberNameSync } from '@/features/campaigns/sync';
+import { startLayoutUpgrade, startMasterDataUpgrade } from '@/features/settings/upgrade';
+import { MyContactDialog } from '@/features/players/Contact';
 import { GamesSection } from '@/features/games/GamesSection';
 import { PlayersSection } from '@/features/players/PlayersSection';
 import { GroupsSection } from '@/features/groups/GroupsSection';
@@ -42,7 +44,7 @@ const NAV: NavItem[] = [
   { section: 'jugadores', label: 'Jugadores', title: 'Jugadores', icon: 'players', page: PlayersSection, who: 'staff', extra: true },
   { section: 'fichas', label: 'Fichas', title: 'Fichas', icon: 'sheets', page: CharactersSection, who: 'all', extra: true },
   { section: 'estadisticas', label: 'Datos', title: 'Estadísticas', icon: 'stats', page: StatsSection, who: 'all', extra: true },
-  { section: 'usuarios', label: 'Usuarios', title: 'Usuarios', icon: 'users', page: UsersPage, who: 'admin', extra: true },
+  { section: 'usuarios', label: 'Usuarios', title: 'Usuarios', icon: 'users', page: UsersPage, who: 'staff', extra: true },
   { section: 'ajustes', label: 'Ajustes', title: 'Ajustes', icon: 'settings', page: SettingsPage, who: 'staff', extra: true },
 ];
 
@@ -76,7 +78,7 @@ function Gate() {
         {s === 'noAccess' && (
           <>
             <p>La cuenta <b>{authUser.value?.email}</b> no tiene acceso.</p>
-            <p class="muted">Pide al administrador que te dé de alta con este correo.</p>
+            <p class="muted">Pide a tu master que te dé de alta con este correo.</p>
             <button class="btn" onClick={signOut}><Icon name="logout" />Entrar con otra cuenta</button>
           </>
         )}
@@ -119,6 +121,9 @@ function Shell() {
   useEffect(() => setMore(false), [r.section]);
   // copia de los nombres de personaje en las partidas (solo actúa con admin o master)
   useEffect(() => startMemberNameSync(), []);
+  // datos antiguos al formato con datos privados de master (solo actúa quien los puede ver; D58)
+  useEffect(() => startMasterDataUpgrade(), []);
+  useEffect(() => startLayoutUpgrade(), []);
 
   return (
     <>
@@ -162,6 +167,7 @@ function Shell() {
 
 function UserMenu() {
   const [open, setOpen] = useState(false);
+  const [contact, setContact] = useState(false);
   const u = authUser.value;
   const m = me.value;
   if (!u || !m) return null;
@@ -174,9 +180,11 @@ function UserMenu() {
       {open && (
         <div class="popup" role="menu" onClick={() => setOpen(false)}>
           <div class="popup-info">{u.name !== myName.value && <>Cuenta de Google: {u.name}<br /></>}{u.email}<br />{ROLE_LABEL[m.role]}</div>
+          {m.playerId && <button class="popup-item" role="menuitem" onClick={() => setContact(true)}><Icon name="mail" />Mis datos de contacto</button>}
           <button class="popup-item" role="menuitem" onClick={signOut}><Icon name="logout" />Cerrar sesión</button>
         </div>
       )}
+      {contact && m.playerId && <MyContactDialog playerId={m.playerId} onClose={() => setContact(false)} />}
     </div>
   );
 }

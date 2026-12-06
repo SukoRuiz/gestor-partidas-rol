@@ -1,7 +1,8 @@
-/* Una ficha: se rellena sobre su layout (o como formulario si el juego aún no tiene layout).
+/* Una ficha: pestañas Ficha (se rellena sobre su layout, o como formulario si el juego aún no tiene layout)
+ * e Historia (sus sesiones y las notas de master, D62).
  * Admin y master lo cambian todo; el jugador, su retrato y los campos editables por el jugador.
  * Abierta desde una partida (#/fichas/<id>/partida/<partida>), usa el layout de esa partida. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Character, CharacterStatus, FieldDef, Game, LayoutPage, Paper, WithId } from '@/domain/types';
 import { PAPERS, paperMM, paperOf } from '@/domain/layouts';
 import { plural } from '@/domain/time';
@@ -9,6 +10,8 @@ import { STATUS, characterLabel, statusLabel } from '@/domain/characters';
 import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
 import { asText } from '@/domain/characters';
 import { campaignById, campaigns, characterById, characters, db, gameById, isStaff, layoutsOf, loaded, playerName, players, sessions } from '@/app/state';
+import { CharacterHistoryView } from '@/features/history/History';
+import { Tabs } from '@/ui/Tabs';
 import { campaignLayoutFor } from '@/domain/campaigns';
 import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
@@ -21,14 +24,14 @@ import { exportImages, exportPdf, layoutFor, printSheets, type PrintItem } from 
 import { FieldsForm } from './FieldsForm';
 import { usePortrait, useCharacterEditor } from './useCharacterEditor';
 
-export function CharacterPage({ id, campaignId }: { id: string; campaignId?: string }) {
+export function CharacterPage({ id, campaignId, history = false }: { id: string; campaignId?: string; history?: boolean }) {
   if (!loaded.value.characters || !loaded.value.games || !loaded.value.layouts) return <Loading />;
   const c = characterById(id);
   const g = c ? gameById(c.gameId) : null;
   if (!c || !g) {
     return <div class="panel"><Empty icon="sheets" title="Esta ficha no existe o no tienes acceso"><a href={href('fichas')}>Volver a las fichas</a></Empty></div>;
   }
-  return <Sheet key={`${id}/${campaignId ?? ''}`} c={c} g={g} campaignId={campaignId} />;
+  return <Sheet key={`${id}/${campaignId ?? ''}`} c={c} g={g} campaignId={campaignId} history={history} />;
 }
 
 /* ---------- zoom y páginas ---------- */
@@ -45,7 +48,7 @@ const stepZoom = (z: number, dir: 1 | -1) =>
 let lastZoom: Zoom = 'fit';
 let lastPage = 0;
 
-function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string }) {
+function Sheet({ c, g, campaignId, history }: { c: WithId<Character>; g: WithId<Game>; campaignId?: string; history: boolean }) {
   const staff = isStaff.value;
   const ed = useCharacterEditor(c, g);
   const { portrait, actions } = usePortrait(c.id);
@@ -63,12 +66,10 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
   const [wrapRef, wrapW] = useWidth<HTMLDivElement>();
   const [editing, setEditing] = useState<FieldDef | null>(null);
   const [busy, setBusy] = useState('');
-  const [notesOpen, setNotesOpen] = useState(false);
   const [restOpen, setRestOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const restRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (restOpen) restRef.current?.focus({ preventScroll: true }); }, [restOpen]);
-  const notes = useMasterNotes(staff ? c.id : null);
   const style = effectiveTextStyle(g.textStyle, layout?.textStyle);
   const scope = useScope();
 
@@ -142,7 +143,7 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           {inCampaigns.length > 0 && <> · {inCampaigns.map((x, i) => <span key={x.id}>{i > 0 && ', '}{staff ? <a href={href('partidas', x.id)}>{x.name}</a> : x.name}</span>)}</>}
         </>}
         actions={<>
-          {layout && <>
+          {layout && !history && <>
             <IconButton icon="print" label="Imprimir" disabled={!!busy} onClick={print} />
             <IconButton icon="download" label="Descargar PDF" disabled={!!busy} onClick={() => exporting('pdf')} />
             <IconButton icon="image" label="Descargar imagen" disabled={!!busy} onClick={() => exporting('png')} />
@@ -154,6 +155,12 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           </>}
         </>} />
 
+      <Tabs label="Apartados de la ficha">
+        <a class={`tab ${history ? '' : 'on'}`} href={from ? href('fichas', c.id, 'partida', from.id) : href('fichas', c.id)}>Ficha</a>
+        <a class={`tab ${history ? 'on' : ''}`} href={from ? href('fichas', c.id, 'partida', from.id, 'historia') : href('fichas', c.id, 'historia')}>Historia</a>
+      </Tabs>
+
+      {history ? <CharacterHistoryView ch={c} /> : <>
       <section class="panel sheet-bar" aria-label="Opciones de la ficha">
         <div class="bar-group bar-layout">
           <span class="field-label" id="lay-label">Layout{layout && (
@@ -187,22 +194,14 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           </div>
         </>)}
         <span class="grow" />
-        {(rest.length > 0 || staff) && (
+        {rest.length > 0 && (
           <div class="bar-group">
             <span class="field-label">Más datos</span>
             <div class="seg" role="group" aria-label="Más datos">
-              {rest.length > 0 && (
-                <button type="button" title="Campos del juego que este layout no dibuja"
-                  aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
-                  <Icon name="list" size={16} />Otros datos<span class="count">{rest.length}</span>
-                </button>
-              )}
-              {staff && (
-                <button type="button" class="secret" title="Notas solo master: el jugador no las ve"
-                  aria-label={`Notas solo master${notes ? ' (tiene notas)' : ''}`} onClick={() => setNotesOpen(true)}>
-                  <Icon name="lock" size={16} />Notas{!!notes && <span class="count count-on" aria-hidden="true">1</span>}
-                </button>
-              )}
+              <button type="button" title="Campos del juego que este layout no dibuja"
+                aria-label={`Datos que no están en este layout (${rest.length})`} onClick={() => setRestOpen(true)}>
+                <Icon name="list" size={16} />Otros datos<span class="count">{rest.length}</span>
+              </button>
             </div>
           </div>
         )}
@@ -253,13 +252,13 @@ function Sheet({ c, g, campaignId }: { c: WithId<Character>; g: WithId<Game>; ca
           </div>
         </div>
       )}
-      {staff && notesOpen && notes !== null && <MasterNotesDialog id={c.id} notes={notes} onClose={() => setNotesOpen(false)} />}
-      {staff && infoOpen && <SheetInfoDialog c={c} onClose={() => setInfoOpen(false)} />}
 
       {editing && (
         <MarkdownDialog title={editing.label} value={asText(ed.values[editing.key])} scope={scope}
           onChange={v => ed.setValue(editing.key, v)} onClose={() => { setEditing(null); void ed.flush(); }} />
       )}
+      </>}
+      {staff && infoOpen && <SheetInfoDialog c={c} onClose={() => setInfoOpen(false)} />}
     </>
   );
 }
@@ -341,36 +340,6 @@ function SheetInfoDialog({ c, onClose }: { c: WithId<Character>; onClose: () => 
           </label>
         </div>
         <div class="row end"><button type="button" class="btn btn-primary" onClick={onClose}>Hecho</button></div>
-      </div>
-    </div>
-  );
-}
-
-/** Notas solo para admin y master (characterNotes: el jugador no puede leerlas). null = cargando o sin permiso. */
-function useMasterNotes(id: string | null): string | null {
-  const [notes, setNotes] = useState<string | null>(null);
-  useEffect(() => (id ? db().repos.characterNotes.watchOne(id, d => setNotes(d?.notes ?? ''), e => toast(errorText(e), 'error')) : undefined), [id]);
-  return notes;
-}
-
-/** Ventana flotante de las notas solo master: se guardan al cerrarla (con «Hecho», la X, Escape o fuera). */
-function MasterNotesDialog({ id, notes, onClose }: { id: string; notes: string; onClose: () => void }) {
-  const [text, setText] = useState(notes);
-  const ta = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => { ta.current?.focus(); }, []);
-  const close = () => {
-    if (text !== notes) void run(() => db().repos.characterNotes.set(id, { notes: text }), 'Notas guardadas');
-    onClose();
-  };
-  return (
-    <div class="modal-bg" onClick={e => { if (e.target === e.currentTarget) close(); }} onKeyDown={e => { if (e.key === 'Escape') close(); }}>
-      <div class="modal modal-wide modal-secret" role="dialog" aria-modal="true" aria-labelledby="mn-title">
-        <ModalClose onClick={close} />
-        <h2 id="mn-title"><Icon name="lock" size={18} />Notas solo master</h2>
-        <p class="muted small">Solo las ven admin y master; el jugador no puede leerlas.</p>
-        <textarea ref={ta} class="input" rows={12} value={text} aria-label="Notas solo master"
-          placeholder="Secretos, ganchos, lo que el jugador no sabe…" onInput={e => setText((e.currentTarget as HTMLTextAreaElement).value)} />
-        <div class="row end"><button type="button" class="btn btn-primary" onClick={close}>Hecho</button></div>
       </div>
     </div>
   );

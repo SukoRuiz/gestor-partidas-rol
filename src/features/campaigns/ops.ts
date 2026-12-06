@@ -16,21 +16,30 @@ export async function saveMembers(c: WithId<Campaign>, members: CampaignMember[]
   await db().batch(ops);
 }
 
-/** Crea o guarda una sesión (calcula sus permisos a partir de la partida y la asistencia). */
-export async function saveSession(c: WithId<Campaign>, id: string | null, data: Data<Session>): Promise<string> {
+/** Crea o guarda una sesión (calcula sus permisos a partir de la partida y la asistencia). `newId`: id para una sesión nueva. */
+export async function saveSession(c: WithId<Campaign>, id: string | null, data: Data<Session>, newId?: string): Promise<string> {
   const attendance: Record<string, Attendance> = {};
   for (const [pid, a] of Object.entries(data.attendance)) attendance[pid] = a.characterId ? { present: a.present, characterId: a.characterId } : { present: a.present };
-  const clean: Data<Session> = { ...data, campaignId: c.id, attendance, memberIds: sessionMemberIds(c, attendance) };
+  const clean: Data<Session> = { ...data, summary: data.summary ?? '', campaignId: c.id, attendance, memberIds: sessionMemberIds(c, attendance) };
   if (id) { await db().repos.sessions.set(id, clean); return id; }
-  return db().repos.sessions.create(clean);
+  return db().repos.sessions.create(clean, newId);
 }
 
 /** Borra una partida con todas sus sesiones. */
 export async function deleteCampaign(c: WithId<Campaign>): Promise<void> {
   await db().batch([
-    ...sessionsOf(c.id).map(s => ({ op: 'delete' as const, col: 'sessions' as const, id: s.id })),
+    ...sessionsOf(c.id).flatMap(sessionDeleteOps),
     { op: 'delete', col: 'campaigns', id: c.id },
   ]);
+}
+
+/** Lotes para borrar una sesión con sus notas de master y sus fotos. */
+export function sessionDeleteOps(s: Pick<WithId<Session>, 'id' | 'photos'>): BatchOp[] {
+  return [
+    { op: 'delete', col: 'sessions', id: s.id },
+    { op: 'delete', col: 'sessionNotes', id: s.id },
+    ...(s.photos ?? []).map(id => ({ op: 'delete' as const, col: 'sessionImages' as const, id })),
+  ];
 }
 
 /** Lotes para quitar una ficha de las partidas en las que es el personaje de alguien (al borrarla o cambiarla de jugador). */

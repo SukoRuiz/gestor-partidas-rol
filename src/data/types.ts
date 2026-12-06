@@ -5,8 +5,8 @@
  * Ver docs/05-arquitectura.md.
  */
 import type {
-  Adventure, AppUser, Campaign, Character, CharacterNotes, Game, Group, Layout, LayoutImage, ListsConfig, Meta, Player, PlayerNotes,
-  Portrait, Session, WithId,
+  Adventure, AdventureNotes, AppUser, Campaign, Character, CharacterNotes, Game, Group, Layout, LayoutImage, ListsConfig, Meta, Player,
+  PlayerContact, PlayerNotes, Portrait, Session, SessionImage, SessionNotes, WithId,
 } from '@/domain/types';
 
 export type Unsubscribe = () => void;
@@ -49,6 +49,7 @@ export interface Collections {
   users: AppUser;
   games: Game;
   players: Player;
+  playerContacts: PlayerContact;
   playerNotes: PlayerNotes;
   groups: Group;
   config: ListsConfig;
@@ -58,13 +59,18 @@ export interface Collections {
   portraits: Portrait;
   characterNotes: CharacterNotes;
   adventures: Adventure;
+  adventureNotes: AdventureNotes;
   campaigns: Campaign;
   sessions: Session;
+  sessionNotes: SessionNotes;
+  sessionImages: SessionImage;
 }
 export const COLLECTIONS: CollectionName[] = [
-  'users', 'games', 'players', 'playerNotes', 'groups', 'config', 'layouts', 'layoutImages', 'characters', 'portraits', 'characterNotes',
-  'adventures', 'campaigns', 'sessions',
+  'users', 'games', 'players', 'playerContacts', 'playerNotes', 'groups', 'config', 'layouts', 'layoutImages', 'characters', 'portraits',
+  'characterNotes', 'adventures', 'adventureNotes', 'campaigns', 'sessions', 'sessionNotes', 'sessionImages',
 ];
+/** Datos privados de master (D58): solo los leen los masters y los admins a los que un master da acceso. */
+export const MASTER_COLLECTIONS: CollectionName[] = ['playerNotes', 'characterNotes', 'adventureNotes', 'sessionNotes'];
 export type CollectionName = keyof Collections;
 
 /** Escritura dentro de un lote (todas o ninguna). En 'update' se admiten rutas ("values.fuerza"). */

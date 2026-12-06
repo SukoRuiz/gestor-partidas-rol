@@ -18,6 +18,8 @@ export interface CompressOptions {
 export const PAGE_IMAGE: CompressOptions = { maxSide: 2200, maxBytes: 900_000 };
 /** Retratos. */
 export const PORTRAIT_IMAGE: CompressOptions = { maxSide: 900, maxBytes: 350_000 };
+/** Fotos de las sesiones. */
+export const SESSION_PHOTO: CompressOptions = { maxSide: 1600, maxBytes: 400_000 };
 
 function load(file: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -50,6 +52,19 @@ export async function compressImage(file: Blob, o: CompressOptions): Promise<Com
     if (q > 0.65) q -= 0.07;
     else max = Math.round(max * 0.85);
   }
+}
+
+/** Abre el selector de archivos del sistema y devuelve las imágenes elegidas (vacío si se cancela). */
+export function pickImages(): Promise<File[]> {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/png,image/jpeg,image/webp,image/gif';
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.addEventListener('cancel', () => resolve([]));
+    input.click();
+  });
 }
 
 /** Abre el selector de archivos del sistema y devuelve la imagen elegida (o null). */

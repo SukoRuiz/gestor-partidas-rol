@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BACKUP_APP, backupCounts, cleanupTargets, defaultKeptPlayers, makeBackup, matchPlayers, missingOptions, parseBackup, remapPlayers,
-  type BackupData,
+  upgradeData, type BackupData,
 } from './backup';
 import { DEFAULT_LISTS } from './lists';
 
@@ -43,7 +43,7 @@ describe('copias de seguridad', () => {
   it('une jugadores por nombre y cambia sus ids en toda la copia', () => {
     const data: BackupData = {
       players: { old: { name: 'Xàvi  ', active: true }, p2: { name: 'Laia', active: true } },
-      playerNotes: { old: { contact: 'x', notes: '' } },
+      playerNotes: { old: { notes: '' } },
       characters: { c1: { playerId: 'old', name: 'Héroe' }, c2: { name: 'Libre' } },
       groups: { g1: { playerIds: ['old', 'p2'] } },
       campaigns: { k1: { masterId: 'old', members: [{ playerId: 'p2', characterId: 'c1' }], memberIds: ['p2'] } },
@@ -70,5 +70,54 @@ describe('copias de seguridad', () => {
     ]);
     expect(r?.adventureOrigins).toEqual(DEFAULT_LISTS.adventureOrigins);
     expect(missingOptions(DEFAULT_LISTS, { a1: { duration: 'campana', origin: 'publicada' } })).toBeNull();
+  });
+});
+
+describe('copias antiguas (D58)', () => {
+  it('pasa el contacto, las notas de aventura y de sesión al formato nuevo', () => {
+    const r = upgradeData({
+      playerNotes: { p1: { contact: 'ana@example.com 600 111 222', notes: 'Le gusta el terror' }, p2: { contact: '', notes: '' } },
+      adventures: { a1: { name: 'A', notes: 'Preparación' }, a2: { name: 'B', notes: '' }, a3: { name: 'C' } },
+      sessions: { s1: { date: '2026-01-01', notes: 'Pasó esto' }, s2: { date: '2026-01-02', notes: '' }, s3: { date: '2026-01-03', summary: 'Ya nuevo' } },
+    });
+    expect(r.playerNotes).toEqual({ p1: { notes: 'Le gusta el terror' }, p2: { notes: '' } });
+    expect(r.playerContacts).toEqual({ p1: { email: 'ana@example.com', phone: '600 111 222' } });
+    expect(r.adventures).toEqual({ a1: { name: 'A' }, a2: { name: 'B' }, a3: { name: 'C' } });
+    expect(r.adventureNotes).toEqual({ a1: { notes: 'Preparación', links: [] } });
+    expect(r.sessions).toEqual({
+      s1: { date: '2026-01-01', summary: '' }, s2: { date: '2026-01-02', summary: '' }, s3: { date: '2026-01-03', summary: 'Ya nuevo' },
+    });
+    expect(r.sessionNotes).toEqual({ s1: { notes: 'Pasó esto' } });
+  });
+
+  it('no toca lo que ya está en el formato nuevo y no pisa un contacto existente', () => {
+    const data: BackupData = {
+      playerNotes: { p1: { notes: 'x', contact: 'otro@example.com' } },
+      playerContacts: { p1: { email: 'bueno@example.com', phone: '' } },
+      adventureNotes: { a1: { notes: 'antes', links: [{ url: 'https://example.com/', description: '' }] } },
+      adventures: { a1: { name: 'A', notes: 'después' } },
+    };
+    const r = upgradeData(data);
+    expect(r.playerContacts).toEqual({ p1: { email: 'bueno@example.com', phone: '' } });
+    expect(r.adventureNotes!.a1).toEqual({ notes: 'antes\n\ndespués', links: [{ url: 'https://example.com/', description: '' }] });
+    expect(upgradeData(r)).toEqual(r);
+  });
+
+  it('pasa las zonas de los layouts a px enteros', () => {
+    const zone = { id: 'z1', field: 'f', kind: 'text', x: 10.5, y: 3, w: 20, h: 9.5, printable: true };
+    const ok = { gameId: 'g', name: 'Bien', pages: [{ id: 'p1', name: 'P', width: 100, height: 100, hasImage: false, zones: [{ ...zone, x: 1, h: 9 }] }] };
+    const r = upgradeData({ layouts: { l1: { gameId: 'g', name: 'L', pages: [{ ...ok.pages[0], zones: [zone] }] }, l2: ok } });
+    expect((r.layouts!.l1!.pages as { zones: object[] }[])[0]!.zones[0]).toMatchObject({ x: 11, y: 3, w: 20, h: 10 });
+    expect(r.layouts!.l2).toBe(ok); // los que ya estaban bien no se tocan
+  });
+
+  it('una copia de la versión 1 se lee ya en el formato nuevo', () => {
+    const b = parseBackup({ app: BACKUP_APP, version: 1, data: { adventures: { a1: { name: 'A', notes: 'n' } } } }, [...KNOWN, 'adventureNotes']);
+    expect(b.data.adventures!.a1).toEqual({ name: 'A' });
+    expect(b.data.adventureNotes!.a1).toEqual({ notes: 'n', links: [] });
+  });
+
+  it('al vaciar conserva también el contacto de los jugadores conservados', () => {
+    expect(cleanupTargets({ playerContacts: ['p1', 'p2'] }, ['p1'])).toEqual([{ col: 'playerContacts', id: 'p2' }]);
   });
 });

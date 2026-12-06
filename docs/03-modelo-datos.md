@@ -5,13 +5,15 @@ entre paréntesis, el nombre en la interfaz.
 
 ```
 games ─┬─ layouts ── layoutImages
-       ├─ adventures
-       └─ characters ── portraits, characterNotes (solo master)
+       ├─ adventures ── adventureNotes (privado de master: notas y enlaces)
+       └─ characters ── portraits, characterNotes (privado de master)
 
-groups ── players ── playerNotes (solo master)
+groups ── players ─┬─ playerContacts (correo y teléfono: staff y el propio jugador)
+                   └─ playerNotes (privado de master)
 
 campaigns (partidas) = game + adventure + group + master + members[player, character] + layout
-   └─ sessions
+   └─ sessions ─┬─ sessionNotes (privado de master)
+                └─ sessionImages (fotos: las ven los jugadores de la sesión)
 
 users (acceso) ── player
 config/lists (listas editables)
@@ -66,7 +68,8 @@ cambiar (fuente, tamaño relativo, color, peso, estilo, mayúsculas, márgenes).
 | `pages` | `[{ id, name, width, height, hasImage, zones: Zone[] }]`. `width`/`height` en px: los de la imagen de la plantilla o, si la página no tiene imagen (`hasImage: false`), 1000 px con la proporción del papel. La orientación sale de ahí |
 
 **`Zone`**: `{ id, field, kind, x, y, w, h, fontSize?, align?, printable }`; las tablas, además, `rows` y
-`columns: [{ key, width }]`. `printable: false` = se ve en pantalla, sale en blanco al imprimir o exportar.
+`columns: [{ key, width }]` (anchos relativos entre columnas). `printable: false` = se ve en pantalla, sale en blanco al imprimir o exportar.
+`x`, `y`, `w`, `h` (y `width`/`height` de la página) son **px enteros** (D63); `fontSize` admite medios px.
 
 La imagen de cada página va en `layoutImages` (`{ image }`, JPEG comprimido de menos de ~900 KB), aparte por tamaño.
 Si se cambia la imagen por otra de distinto tamaño, las zonas se reescalan.
@@ -83,7 +86,11 @@ Al imprimir o exportar, cada página ocupa su papel (`paper`, en su orientación
 | `origin` | Id de `config/lists.adventureOrigins` (publicada, homebrew…) |
 | `source` | Libro, editorial, autor o enlace (texto libre) |
 | `plannedHours` | Número opcional: horas de juego previstas para terminarla. Con ellas se mide el avance de **todas** sus partidas |
-| `description`, `notes` | |
+| `description` | |
+
+## Notas y enlaces de la aventura · `adventureNotes/{adventureId}` (privado de master, D58)
+
+`{ notes, links: [{ url, description }] }`. Los enlaces, solo `http`/`https` (`domain/privacy.ts › cleanUrl`).
 
 ## Listas editables · `config/lists`
 
@@ -91,10 +98,11 @@ Al imprimir o exportar, cada página ocupa su papel (`paper`, en su orientación
 Valores de inicio: one-shot, aventura corta, campaña, sandbox / publicada, homebrew.
 Una opción en uso no se borra, se puede renombrar.
 
-## Jugador · `players/{id}` y `playerNotes/{id}`
+## Jugador · `players/{id}`, `playerContacts/{id}` y `playerNotes/{id}`
 
 - `players/{id}`: `name`, `active`, `isMaster` (puede dirigir: se propone como master de partidas y para usuarios con rol master). Lo pueden leer los jugadores de las mismas partidas (para ver nombres).
-- `playerNotes/{id}`: `contact`, `notes`. **Solo master.**
+- `playerContacts/{id}`: `email`, `phone`. Lo ven admin, masters y el propio jugador, que lo puede cambiar (solo esos dos campos). Los demás jugadores, no.
+- `playerNotes/{id}`: `notes` («Notas de master»). **Privado de master** (D58).
 
 Un jugador puede ser master de unas partidas y jugador en otras.
 
@@ -119,7 +127,7 @@ para que el histórico no cambie si alguien entra o sale del grupo.
   compararlas con los campos `playerEditable` del juego.
 - `portraits/{id}`: `{ image, fit, x, y }` (JPEG comprimido; `fit` `cover` = rellenar la zona, `contain` = verla entera; `x`/`y` en % = encuadre o alineación: 0 izquierda/arriba, 50 centro, 100 derecha/abajo) aparte, para que las listas carguen rápido. Lo puede cambiar el jugador dueño de la ficha.
 - Cada cambio de valor se guarda por su ruta (`values.clave`), así dos personas pueden tocar campos distintos a la vez sin pisarse.
-- `characterNotes/{id}`: `{ notes }` (Markdown). **Solo master.**
+- `characterNotes/{id}`: `{ notes }` (Markdown). **Privado de master** (D58).
 
 ## Partida · `campaigns/{id}`
 
@@ -152,7 +160,14 @@ si no está en ninguna, el layout por defecto del juego.
 | `actualStart`, `actualEnd` | Horario de juego, horas `HH:MM` (el fin puede pasar de medianoche). En una sesión planificada, el inicio es la hora prevista. La sesión no tiene horas previstas propias |
 | `breakMinutes`, `realHours` | Números opcionales: pausas a restar; o la duración real directa si no se apuntaron las horas |
 | `attendance` | `{ [playerId]: { present, characterId? } }`: los convocados; `present: false` es una ausencia |
-| `notes` | |
+| `summary` | Resumen de lo que pasó: lo ven los jugadores de la partida |
+| `photos` | Opcional: ids de `sessionImages`, en orden (máximo 10, D62) |
+
+Las notas de master de la sesión van en `sessionNotes/{sessionId}` (`{ notes }`, **privado de master**, D58).
+
+Cada foto es un documento `sessionImages/{id}`: `{ sessionId, campaignId, image, width, height }` (JPEG comprimido,
+como mucho 1600 px de lado y unos 400 KB, para no pasar de 1 MB por documento). Se borran con la sesión o la partida.
+La **historia** de una partida o de un personaje no se guarda: se calcula con las sesiones jugadas (`domain/history.ts`).
 
 ## Usuario · `users/{email}`
 
@@ -162,6 +177,7 @@ si no está en ninguna, el layout por defecto del juego.
 | `role` | `admin` · `master` · `player` |
 | `playerId` | Jugador asociado (obligatorio para el rol jugador) |
 | `active` | Quitar el acceso sin borrar |
+| `masterDataAccess` | Solo admins: puede ver los datos privados de master. Lo da o quita un master; el admin solo se lo puede quitar (D58) |
 
 Ver [04-roles-permisos.md](04-roles-permisos.md).
 

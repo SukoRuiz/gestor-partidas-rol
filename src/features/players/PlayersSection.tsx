@@ -1,8 +1,8 @@
 /* Jugadores: lista con buscador y ficha del jugador (grupos y datos privados). */
 import { useEffect, useState } from 'preact/hooks';
-import { characters, db, groups, isAdmin, isStaff, loaded, playerById, players, users } from '@/app/state';
+import { characters, db, groups, hasMasterData, isStaff, loaded, playerById, players, users } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
-import type { Player, PlayerNotes, WithId } from '@/domain/types';
+import type { Player, WithId } from '@/domain/types';
 import { matches } from '@/domain/text';
 import type { BatchOp } from '@/data';
 import { Icon } from '@/ui/Icon';
@@ -14,6 +14,8 @@ import { PlayerCampaigns } from '@/features/campaigns/PlayerCampaigns';
 import { campaignsOfPlayer, campaignsWithCharacter, sessionsWithPlayer } from '@/features/campaigns/ops';
 import { CharacterRow } from '@/features/characters/CharactersSection';
 import { STATUS } from '@/domain/characters';
+import { ContactFields, useContact } from './Contact';
+import { GrantAccess } from '@/features/users/UsersPage';
 
 /** Crea un jugador y devuelve su id. */
 export async function createPlayer(name: string): Promise<string | undefined> {
@@ -81,7 +83,7 @@ function PlayerDetail({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    if (isAdmin.value && linkedUsers.length) {
+    if (linkedUsers.length) {
       await confirmDialog({ title: 'No se puede borrar', message: `Este jugador está vinculado al usuario ${linkedUsers.map(u => u.id).join(', ')}. Desvincúlalo antes en Usuarios.`, confirm: 'Entendido' });
       return;
     }
@@ -102,6 +104,7 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
     if (!ok) return;
     const ops: BatchOp[] = [
       { op: 'delete', col: 'players', id },
+      { op: 'delete', col: 'playerContacts', id },
       { op: 'delete', col: 'playerNotes', id },
       ...memberOf.map(g => ({ op: 'update' as const, col: 'groups' as const, id: g.id, data: { playerIds: g.playerIds.filter(x => x !== id) } })),
     ];
@@ -143,17 +146,34 @@ Si ya no juega, desmarca «Activo». Para borrarlo de verdad, quítalo antes de 
 
       <PlayerCampaigns playerId={id} />
 
-      <PrivateNotes id={id} />
+      <section class="panel">
+        <h2><Icon name="mail" />Contacto</h2>
+        <p class="muted small" style={{ marginTop: '0' }}>Lo ven el admin, los masters y el propio jugador (que lo puede cambiar desde su cuenta). Los demás jugadores, no.</p>
+        <ContactFields playerId={id} />
+      </section>
 
-      {isAdmin.value && (
-        <section class="panel">
-          <h2><Icon name="users" />Acceso a la web</h2>
-          {linkedUsers.length
-            ? linkedUsers.map(u => <div key={u.id}>{u.id} · {ROLE_LABEL[u.role]}{u.active ? '' : ' (inactivo)'}</div>)
-            : <p class="muted">Ningún usuario vinculado. Se vincula en <a href={href('usuarios')}>Usuarios</a>.</p>}
-        </section>
-      )}
+      <MasterNotes id={id} />
+
+      <section class="panel">
+        <h2><Icon name="users" />Acceso a la web</h2>
+        {linkedUsers.length
+          ? linkedUsers.map(u => <div key={u.id}>{u.id} · {ROLE_LABEL[u.role]}{u.active ? '' : ' (inactivo)'}</div>)
+          : <PlayerAccess id={id} isMaster={!!p.isMaster} />}
+        {linkedUsers.length > 0 && <p class="muted small">Se cambia en <a href={href('usuarios')}>Usuarios</a>.</p>}
+      </section>
     </div>
+  );
+}
+
+/** Sin usuario: dar acceso desde aquí, con su correo de contacto propuesto. */
+function PlayerAccess({ id, isMaster }: { id: string; isMaster: boolean }) {
+  const [contact] = useContact(id);
+  if (!contact) return <p class="muted">Cargando…</p>;
+  return (
+    <>
+      <p class="muted small" style={{ marginTop: '0' }}>No tiene usuario: no puede entrar en la web. Dale acceso con su cuenta de Google (queda vinculada a este jugador).</p>
+      <GrantAccess key={contact.email} compact playerId={id} email={contact.email} isMaster={isMaster} />
+    </>
   );
 }
 
@@ -180,27 +200,30 @@ function PlayerSheets({ playerId }: { playerId: string }) {
   );
 }
 
-/** Contacto y notas: documento aparte que solo ven admin y master. */
-function PrivateNotes({ id }: { id: string }) {
-  const [notes, setNotes] = useState<PlayerNotes | null>(null);
+/** Notas de master del jugador: datos privados de master (D58). */
+function MasterNotes({ id }: { id: string }) {
+  const [notes, setNotes] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const can = hasMasterData.value;
   useEffect(() => {
     setNotes(null);
-    return db().repos.playerNotes.watchOne(id, d => setNotes(d ?? { contact: '', notes: '' }), e => setError(errorText(e)));
-  }, [id]);
-  const save = (patch: Partial<PlayerNotes>) => {
-    const cur = notes ?? { contact: '', notes: '' };
-    return run(() => db().repos.playerNotes.set(id, { contact: cur.contact, notes: cur.notes, ...patch }));
-  };
+    setError('');
+    if (!can) return;
+    return db().repos.playerNotes.watchOne(id, d => setNotes(d?.notes ?? ''), e => setError(errorText(e)));
+  }, [id, can]);
   return (
     <section class="panel panel-secret">
-      <h2><Icon name="lock" />Datos privados</h2>
-      <p class="muted small" style={{ marginTop: '0' }}>Solo los ven el admin y los masters, nunca el propio jugador.</p>
-      {error ? <p class="muted">{error}</p> : !notes ? <p class="muted">Cargando…</p> : (
-        <div class="form">
-          <Field label="Contacto"><TextInput value={notes.contact} placeholder="Correo, teléfono…" onCommit={v => save({ contact: v })} /></Field>
-          <Field label="Notas" wide><TextInput multiline rows={3} value={notes.notes} placeholder="Preferencias, disponibilidad…" onCommit={v => save({ notes: v })} /></Field>
-        </div>
+      <h2><Icon name="lock" />Notas de master</h2>
+      {!can ? (
+        <p class="muted small" style={{ margin: '0' }}>Solo las ven los masters. Un master te puede dar acceso en Usuarios.</p>
+      ) : (
+        <>
+          <p class="muted small" style={{ marginTop: '0' }}>Solo las ven los masters: ni el jugador ni el admin (salvo que un master le dé acceso).</p>
+          {error ? <p class="muted">{error}</p> : notes === null ? <p class="muted">Cargando…</p> : (
+            <TextInput multiline rows={4} value={notes} ariaLabel="Notas de master" placeholder="Preferencias, disponibilidad…"
+              onCommit={v => run(() => db().repos.playerNotes.set(id, { notes: v }))} />
+          )}
+        </>
       )}
     </section>
   );

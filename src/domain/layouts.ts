@@ -33,14 +33,34 @@ export function shortId(prefix: string, taken: Iterable<string>): string {
   for (let i = 1; ; i++) if (!used.has(`${prefix}${i}`)) return `${prefix}${i}`;
 }
 
-const r1 = (v: number) => Math.round(v * 2) / 2;
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+/** Tamaño mínimo de una zona (px). */
+export const MIN_ZONE = 4;
 
-/** Ajusta una zona para que quede dentro de la página (y con tamaño mínimo). */
+/** Ajusta una zona para que quede dentro de la página, con tamaño mínimo y en px enteros (D63). */
 export function fitInPage(z: Pick<Zone, 'x' | 'y' | 'w' | 'h'>, page: Pick<LayoutPage, 'width' | 'height'>) {
-  const w = r1(clamp(z.w, 4, page.width));
-  const h = r1(clamp(z.h, 4, page.height));
-  return { x: r1(clamp(z.x, 0, page.width - w)), y: r1(clamp(z.y, 0, page.height - h)), w, h };
+  const w = Math.round(clamp(z.w, MIN_ZONE, page.width));
+  const h = Math.round(clamp(z.h, MIN_ZONE, page.height));
+  return { x: Math.round(clamp(z.x, 0, page.width - w)), y: Math.round(clamp(z.y, 0, page.height - h)), w, h };
+}
+
+/** Rectángulo en px enteros redondeando sus bordes (así dos zonas que se tocaban se siguen tocando). */
+export function roundRect(z: Pick<Zone, 'x' | 'y' | 'w' | 'h'>): Pick<Zone, 'x' | 'y' | 'w' | 'h'> {
+  const x = Math.round(z.x), y = Math.round(z.y);
+  return { x, y, w: Math.max(1, Math.round(z.x + z.w) - x), h: Math.max(1, Math.round(z.y + z.h) - y) };
+}
+
+const isInt = (v: number) => Number.isInteger(v);
+/** ¿Tiene el layout alguna página o zona con posición o tamaño con decimales? */
+export const layoutNeedsRounding = (l: Pick<Layout, 'pages'>) =>
+  (l.pages ?? []).some(p => !isInt(p.width) || !isInt(p.height) || p.zones.some(z => ![z.x, z.y, z.w, z.h].every(isInt)));
+
+/** Páginas con posiciones y tamaños en px enteros (para pasar los layouts antiguos, D63). */
+export function roundLayoutPages(pages: LayoutPage[]): LayoutPage[] {
+  return pages.map(p => ({
+    ...p, width: Math.round(p.width), height: Math.round(p.height),
+    zones: p.zones.map(z => ({ ...z, ...roundRect(z) })),
+  }));
 }
 
 /** Zona nueva en un rectángulo; si se indica el campo, toma su tipo y valores por defecto. */
@@ -66,7 +86,7 @@ export function rescalePage(page: LayoutPage, width: number, height: number): La
   if (Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001) return { ...page, width, height };
   return {
     ...page, width, height,
-    zones: page.zones.map(z => ({ ...z, x: r1(z.x * sx), y: r1(z.y * sy), w: r1(z.w * sx), h: r1(z.h * sy) })),
+    zones: page.zones.map(z => ({ ...z, ...roundRect({ x: z.x * sx, y: z.y * sy, w: z.w * sx, h: z.h * sy }) })),
   };
 }
 
@@ -129,6 +149,24 @@ export function dragDivider(z: Zone, field: FieldDef, j: number, dx: number): Zo
   a.width = +(left / z.w * total).toFixed(4);
   b.width = +((pair - left) / z.w * total).toFixed(4);
   return cols;
+}
+
+/* ---------- colores de las zonas en el editor (D63) ---------- */
+
+/**
+ * Color de una zona en el editor. Prioridad: seleccionada (rojo) > no imprimible (gris)
+ * > de partida (azul, reservado para los campos de partida, docs/06-fases.md) > editable por el jugador (verde) > normal (amarillo).
+ */
+export type ZoneTone = 'selected' | 'hidden' | 'campaign' | 'player' | 'normal';
+export function zoneTone(z: Pick<Zone, 'printable'>, field: Pick<FieldDef, 'playerEditable'> | null, selected: boolean): ZoneTone {
+  if (selected) return 'selected';
+  if (!z.printable) return 'hidden';
+  return field?.playerEditable ? 'player' : 'normal';
+}
+/** El borde conserva el color del tipo de campo (aunque esté seleccionada o no se imprima); rojo si el campo no existe. */
+export function zoneBorderTone(field: Pick<FieldDef, 'playerEditable'> | null): 'missing' | 'player' | 'normal' {
+  if (!field) return 'missing';
+  return field.playerEditable ? 'player' : 'normal';
 }
 
 /* ---------- consultas ---------- */

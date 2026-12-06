@@ -3,6 +3,12 @@ import { newField, playerEditableKeys } from '@/domain/fields';
 import type { FieldDef, Layout, Session, Zone } from '@/domain/types';
 import { addDays, today } from '@/domain/time';
 
+/** Foto de ejemplo: un dibujo sencillo (SVG) con un color y un texto. */
+const demoPhoto = (color: string, text: string) => `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/>` +
+  `<circle cx="320" cy="70" r="36" fill="#f3d98b" opacity=".8"/><path d="M0 230 L120 150 L220 210 L300 170 L400 220 V300 H0Z" fill="#00000055"/>` +
+  `<text x="24" y="280" font-family="sans-serif" font-size="28" fill="#fff">${text}</text></svg>`)}`;
+
 export function demoData(): Record<string, Record<string, Record<string, unknown>>> {
   const fields: FieldDef[] = [];
   const add = (label: string, kind: FieldDef['kind'], group: string, playerEditable = false) =>
@@ -57,10 +63,10 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
   const ses = (campaignId: string, days: number, extra: Partial<Session> = {}): Session => ({
     campaignId, memberIds: campaignId === 'demo-cp1' ? ['demo-p1', 'demo-p2'] : ['demo-p3'], date: addDays(now, days), status: 'played', title: '',
     actualStart: '18:15', actualEnd: '22:30', breakMinutes: 20,
-    attendance: campaignId === 'demo-cp1' ? att(true, true) : { 'demo-p3': { present: true } }, notes: '', ...extra,
+    attendance: campaignId === 'demo-cp1' ? att(true, true) : { 'demo-p3': { present: true } }, summary: '', ...extra,
   });
   const sessions: Record<string, Session> = {
-    'demo-s1': ses('demo-cp1', -56, { title: 'La llegada al pueblo' }),
+    'demo-s1': ses('demo-cp1', -56, { title: 'La llegada al pueblo', summary: 'Los personajes llegan al pueblo costero y oyen hablar de la cripta.', photos: ['demo-f1', 'demo-f2'] }),
     'demo-s2': ses('demo-cp1', -49, { title: 'El mapa falso', actualEnd: '23:10' }),
     'demo-s3': ses('demo-cp1', -42, { status: 'cancelled', actualStart: '', actualEnd: '', breakMinutes: undefined }),
     'demo-s4': ses('demo-cp1', -35, { title: 'Bajo la cripta', attendance: att(true, false) }),
@@ -72,8 +78,8 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
 
   return {
     adventures: {
-      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', plannedHours: 40, description: 'Una cripta bajo un pueblo costero.', notes: '' },
-      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', plannedHours: 5, description: '', notes: '' },
+      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', plannedHours: 40, description: 'Una cripta bajo un pueblo costero.' },
+      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', plannedHours: 5, description: '' },
     },
     campaigns: {
       'demo-cp1': {
@@ -105,7 +111,20 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
       'demo-p4': { name: 'Pau Ficticio', active: false },
     },
     playerNotes: {
-      'demo-p1': { contact: 'marta@example.com', notes: 'Prefiere partidas de terror.' },
+      'demo-p1': { notes: 'Prefiere partidas de terror.' },
+    },
+    playerContacts: {
+      'demo-p1': { email: 'marta@example.com', phone: '600 000 001' },
+    },
+    adventureNotes: {
+      'demo-a1': { notes: 'El guardián es el alcalde.', links: [{ url: 'https://example.com/guion', description: 'Guion de la aventura' }] },
+    },
+    sessionNotes: {
+      'demo-s1': { notes: 'Han pasado de largo la pista del faro.' },
+    },
+    sessionImages: {
+      'demo-f1': { sessionId: 'demo-s1', campaignId: 'demo-cp1', image: demoPhoto('#2c5f7c', 'Puerto'), width: 400, height: 300 },
+      'demo-f2': { sessionId: 'demo-s1', campaignId: 'demo-cp1', image: demoPhoto('#6b4a2b', 'Cripta'), width: 400, height: 300 },
     },
     groups: {
       'demo-k1': { name: 'Los del jueves', description: 'Grupo de ejemplo', active: true, playerIds: ['demo-p1', 'demo-p2'] },

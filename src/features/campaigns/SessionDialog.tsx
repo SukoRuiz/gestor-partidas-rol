@@ -1,23 +1,38 @@
-/* Ventana de una sesión: fecha, estado, horario de juego, pausas, asistencia y notas.
+/* Ventana de una sesión: fecha, estado, horario de juego, pausas, asistencia, resumen y notas de master.
  * Se guarda al pulsar «Guardar» (es un registro: mejor revisarlo entero antes). */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Campaign, Session, SessionStatus, WithId } from '@/domain/types';
 import { SESSION_STATUS, attendanceList, newSession, numberSessions, realMin, suggestCharacter } from '@/domain/campaigns';
 import { fmtDuration, parseNumber } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
 import { byName } from '@/domain/text';
-import { characterById, characters, db, playerName, players, sessionsOf } from '@/app/state';
+import { characterById, characters, db, hasMasterData, playerName, players, sessionsOf } from '@/app/state';
 import type { Data } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { href } from '@/app/router';
 import { IconButton, ModalClose } from '@/ui/bits';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
-import { saveSession } from './ops';
+import { saveSession, sessionDeleteOps } from './ops';
+import { MAX_SESSION_PHOTOS } from '@/domain/history';
+import { SESSION_PHOTO, compressImage, pickImages, type CompressedImage } from '@/lib/images';
+import { Photo, PhotoViewer, rememberPhoto } from '@/features/history/Photos';
 
 const strip = (s: WithId<Session>): Data<Session> => {
-  const { id: _i, createdAt: _c, updatedAt: _u, updatedBy: _b, ...rest } = s;
-  return structuredClone(rest);
+  const { id: _i, createdAt: _c, updatedAt: _u, updatedBy: _b, ...rest } = s as WithId<Session> & { notes?: string };
+  delete (rest as { notes?: string }).notes;
+  return structuredClone({ ...rest, summary: rest.summary ?? '' });
 };
+
+/** Notas de master de una sesión (null = cargando). Vacías si es nueva o no se pueden ver. */
+function useSessionNotes(id: string | null): string | null {
+  const [n, setN] = useState<string | null>(null);
+  const can = hasMasterData.value;
+  useEffect(() => {
+    if (!can || !id) { setN(''); return; }
+    return db().repos.sessionNotes.watchOne(id, d => setN(d?.notes ?? ''), e => toast(errorText(e), 'error'));
+  }, [id, can]);
+  return n;
+}
 
 export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; session: WithId<Session> | null; onClose: () => void }) {
   const [base, setD] = useState<Data<Session>>(() => (session ? strip(session) : newSession(c)));
@@ -28,6 +43,17 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Data<Session>>) => setD(x => ({ ...x, ...patch }));
   const num = session ? numberSessions(sessionsOf(c.id)).get(session.id) : undefined;
+  const master = hasMasterData.value;
+  const loadedNotes = useSessionNotes(session?.id ?? null);
+  const [notes, setNotes] = useState<string | null>(null);
+  useEffect(() => { if (loadedNotes !== null && notes === null) setNotes(loadedNotes); }, [loadedNotes]);
+  // id fijado de antemano: las fotos nuevas se suben antes de crear la sesión
+  const [sid] = useState(() => session?.id ?? db().repos.sessions.newId());
+  const [photos, setPhotos] = useState<string[]>(() => session?.photos ?? []);
+  /** Fotos añadidas y aún sin subir (id → imagen). */
+  const [fresh, setFresh] = useState<Record<string, CompressedImage>>({});
+  const [adding, setAdding] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
 
   const r = realMin(d);
   const att = attendanceList(d);
@@ -47,24 +73,71 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
   const ids = Object.keys(d.attendance).sort((a, b) => playerName(a).localeCompare(playerName(b), 'es'));
   const free = players.value.filter(pl => pl.active && !(pl.id in d.attendance)).sort(byName);
 
+  const addPhotos = async () => {
+    const files = await pickImages();
+    if (!files.length) return;
+    const room = MAX_SESSION_PHOTOS - photos.length;
+    if (files.length > room) toast(`Caben ${MAX_SESSION_PHOTOS} fotos por sesión: se añaden ${Math.max(room, 0)}.`, 'error');
+    setAdding(true);
+    try {
+      for (const f of files.slice(0, Math.max(room, 0))) {
+        const img = await compressImage(f, SESSION_PHOTO);
+        const id = db().repos.sessionImages.newId();
+        setFresh(x => ({ ...x, [id]: img }));
+        setPhotos(x => [...x, id]);
+      }
+    } catch (err) {
+      toast(errorText(err), 'error');
+    } finally {
+      setAdding(false);
+    }
+  };
+  const removePhoto = (id: string) => {
+    setPhotos(x => x.filter(p => p !== id));
+    setFresh(x => { const { [id]: _gone, ...rest } = x; return rest; });
+  };
+  const movePhoto = (i: number, dir: number) => setPhotos(x => {
+    const j = i + dir;
+    if (j < 0 || j >= x.length) return x;
+    const out = [...x];
+    [out[i], out[j]] = [out[j]!, out[i]!];
+    return out;
+  });
+
   const save = async (e: Event) => {
     e.preventDefault();
     if (!d.date) return;
     setSaving(true);
+    const uploaded: string[] = [];
     try {
-      await saveSession(c, session?.id ?? null, d);
+      // 1) fotos nuevas (de una en una: pesan); 2) la sesión; 3) se borran las quitadas
+      for (const id of photos) {
+        const img = fresh[id];
+        if (!img) continue;
+        await db().repos.sessionImages.create({ sessionId: sid, campaignId: c.id, image: img.dataUrl, width: img.width, height: img.height }, id);
+        uploaded.push(id);
+        rememberPhoto(id, img.dataUrl);
+      }
+      const id = await saveSession(c, session?.id ?? null, { ...d, photos }, sid);
+      const gone = (session?.photos ?? []).filter(p => !photos.includes(p));
+      if (gone.length) await db().batch(gone.map(p => ({ op: 'delete' as const, col: 'sessionImages' as const, id: p })));
+      // las notas de master van aparte (solo masters)
+      if (master && notes !== null && notes !== (loadedNotes ?? '')) await db().repos.sessionNotes.set(id, { notes });
       toast('Sesión guardada');
       onClose();
     } catch (err) {
+      // si la sesión no se ha guardado, no se dejan fotos sueltas
+      if (uploaded.length) await db().batch(uploaded.map(p => ({ op: 'delete' as const, col: 'sessionImages' as const, id: p }))).catch(() => undefined);
       toast(`No se ha podido guardar: ${errorText(err)}`, 'error');
       setSaving(false);
     }
   };
   const remove = async () => {
     if (!session) return;
-    const ok = await confirmDialog({ title: '¿Borrar esta sesión?', message: 'No se puede deshacer.', confirm: 'Borrar sesión', danger: true });
-    if (ok && await done(() => db().repos.sessions.remove(session.id), 'Sesión borrada')) onClose();
+    const ok = await confirmDialog({ title: '¿Borrar esta sesión?', message: 'Se borran también sus fotos y notas. No se puede deshacer.', confirm: 'Borrar sesión', danger: true });
+    if (ok && await done(() => db().batch(sessionDeleteOps(session)), 'Sesión borrada')) onClose();
   };
+  const freshSrcs = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, v.dataUrl]));
 
   return (
     <div class="modal-bg" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
@@ -147,10 +220,48 @@ export function SessionDialog({ c, session, onClose }: { c: WithId<Campaign>; se
           </fieldset>
 
           <label class="field-main">
-            <span class="field-label">Resumen y notas</span>
-            <textarea class="input" rows={4} value={d.notes} placeholder="Qué pasó, ganchos pendientes, experiencia entregada…"
-              onInput={e => set({ notes: (e.currentTarget as HTMLTextAreaElement).value })} />
+            <span class="field-label">Resumen: qué pasó</span>
+            <textarea class="input" rows={4} value={d.summary} placeholder="Lo que vivieron los personajes en esta sesión…"
+              onInput={e => set({ summary: (e.currentTarget as HTMLTextAreaElement).value })} />
+            <span class="field-hint">Lo ven los jugadores de la partida (en su historia).</span>
           </label>
+
+          <fieldset class="subform">
+            <legend class="field-label">Fotos <span class="calc">· {photos.length} de {MAX_SESSION_PHOTOS}</span></legend>
+            {photos.length > 0 && (
+              <div class="photos photos-edit" role="list" aria-label="Fotos de la sesión">
+                {photos.map((id, i) => (
+                  <div key={id} class="photo-slot" role="listitem">
+                    <Photo id={id} src={fresh[id]?.dataUrl} alt={`Foto ${i + 1} de la sesión`} onClick={() => setViewing(i)} />
+                    <div class="photo-tools">
+                      <IconButton icon="left" label={`Mover la foto ${i + 1} antes`} disabled={i === 0} onClick={() => movePhoto(i, -1)} />
+                      <IconButton icon="right" label={`Mover la foto ${i + 1} después`} disabled={i === photos.length - 1} onClick={() => movePhoto(i, 1)} />
+                      <IconButton icon="trash" danger label={`Quitar la foto ${i + 1}`} onClick={() => removePhoto(id)} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div class="row">
+              <button type="button" class="btn" onClick={addPhotos} disabled={adding || photos.length >= MAX_SESSION_PHOTOS}>
+                <Icon name="image" size={16} />{adding ? 'Preparando…' : 'Añadir fotos'}
+              </button>
+              <span class="muted small">Se reducen para que ocupen poco. Las ven los jugadores de la partida. Se suben al guardar.</span>
+            </div>
+          </fieldset>
+          {viewing !== null && photos.length > 0 && (
+            <PhotoViewer ids={photos} start={Math.min(viewing, photos.length - 1)} label="la sesión" srcs={freshSrcs} onClose={() => setViewing(null)} />
+          )}
+          {master ? (
+            <label class="field-main secret-field">
+              <span class="field-label"><Icon name="lock" size={14} /> Notas de master</span>
+              <textarea class="input" rows={4} value={notes ?? ''} disabled={notes === null} placeholder="Ganchos pendientes, experiencia entregada, lo que los jugadores no saben…"
+                onInput={e => setNotes((e.currentTarget as HTMLTextAreaElement).value)} />
+              <span class="field-hint">Solo las ven los masters.</span>
+            </label>
+          ) : (
+            <p class="muted small"><Icon name="lock" size={14} /> Las notas de master de la sesión solo las ven los masters.</p>
+          )}
 
           <div class="row">
             {session && <button type="button" class="btn btn-ghost" onClick={remove}><Icon name="trash" size={16} />Borrar</button>}

@@ -14,7 +14,7 @@ const camp = (extra: Partial<WithId<Campaign>> = {}): WithId<Campaign> => ({
 let n = 0;
 const sess = (extra: Partial<Session> = {}): WithId<Session> => ({
   id: `s${++n}`, campaignId: 'c1', memberIds: [], date: '2026-01-01', status: 'played', title: '',
-  actualStart: '', actualEnd: '', attendance: {}, notes: '', ...extra,
+  actualStart: '', actualEnd: '', attendance: {}, summary: '', ...extra,
 });
 
 describe('horas y fechas', () => {

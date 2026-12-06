@@ -1,18 +1,22 @@
 /* Copia de seguridad: descargar todo e importar una copia (también la de la migración, docs/07-migracion.md).
- * Se hace con la sesión del admin: las reglas de la base de datos lo permiten (staff escribe todo; admin, users). */
+ * Se hace con la sesión del admin o de un master: las reglas de la base de datos lo permiten. Los datos
+ * privados de master solo entran si quien la hace los puede ver (D58); si no, se dejan como están. */
 import {
   IMAGE_COLLECTIONS, KEEP_ALWAYS, backupFileName, cleanupTargets, makeBackup, matchPlayers, missingOptions, remapPlayers, withoutId,
   type Backup, type BackupData, type Doc,
 } from '@/domain/backup';
 import { DEFAULT_LISTS } from '@/domain/lists';
 import type { ListsConfig } from '@/domain/types';
-import { COLLECTIONS, type BatchOp, type CollectionName } from '@/data/types';
-import { db, lists, players } from '@/app/state';
-import { PAGE_IMAGE, PORTRAIT_IMAGE, compressImage, type CompressOptions } from '@/lib/images';
+import { COLLECTIONS, MASTER_COLLECTIONS, type BatchOp, type CollectionName } from '@/data/types';
+import { db, hasMasterData, lists, players, role } from '@/app/state';
+import { PAGE_IMAGE, PORTRAIT_IMAGE, SESSION_PHOTO, compressImage, type CompressOptions } from '@/lib/images';
 import { download } from '@/lib/files';
 
+/** Colecciones que puede leer y escribir quien hace la copia (sin los datos de master si no los ve). */
+export const reachable = (): CollectionName[] => COLLECTIONS.filter(c => hasMasterData.value || !MASTER_COLLECTIONS.includes(c));
+
 /** Lee todas las colecciones (o las indicadas). */
-export async function readAll(cols: CollectionName[] = COLLECTIONS): Promise<BackupData> {
+export async function readAll(cols: CollectionName[] = reachable()): Promise<BackupData> {
   const out: BackupData = {};
   for (const c of cols) {
     const docs = await db().repos[c].list();
@@ -46,8 +50,10 @@ export interface ImportResult {
   written: Record<string, number>;
   /** Jugadores de la copia unidos con uno que ya había: [nombre en la copia, nombre que se queda]. */
   merged: [string, string][];
-  /** Usuarios de la copia que ya existían (no se tocan). */
+  /** Usuarios de la copia que ya existían o que no se pueden dar de alta (un master no da de alta admins). */
   usersSkipped: number;
+  /** Datos privados de master de la copia que no se han importado (quien importa no los ve). */
+  privateSkipped: number;
 }
 
 /** Jugadores que quedarán (los conservados si se vacía; todos si no) y con quién se une cada uno de la copia. */
@@ -59,13 +65,14 @@ export function previewMerge(b: Backup, o: ImportOptions): [string, string][] {
 
 export async function importBackup(b: Backup, o: ImportOptions, progress: (text: string) => void): Promise<ImportResult> {
   const r = db().repos;
-  const result: ImportResult = { deleted: 0, written: {}, merged: previewMerge(b, o), usersSkipped: 0 };
+  const result: ImportResult = { deleted: 0, written: {}, merged: previewMerge(b, o), usersSkipped: 0, privateSkipped: 0 };
+  const cols = reachable();
 
   // 1. vaciar
   if (o.clean) {
     progress('Leyendo lo que hay…');
     const current: Record<string, string[]> = {};
-    for (const c of COLLECTIONS) {
+    for (const c of cols) {
       if (KEEP_ALWAYS.includes(c)) continue;
       current[c] = (await r[c].list()).map(d => d.id);
     }
@@ -88,17 +95,22 @@ export async function importBackup(b: Backup, o: ImportOptions, progress: (text:
   const count = (c: string) => { result.written[c] = (result.written[c] ?? 0) + 1; };
 
   for (const col of COLLECTIONS) {
-    const docs = data[col];
+    let docs = data[col];
     if (!docs) continue;
+    if (!cols.includes(col)) { result.privateSkipped += Object.keys(docs).length; continue; }
+    if (col === 'users') {
+      // el acceso de un admin a los datos de master lo da un master en la web, nunca una copia
+      docs = Object.fromEntries(Object.entries(docs).map(([id, { masterDataAccess: _m, ...u }]) => [id, u]));
+    }
     for (const [id, d] of Object.entries(docs)) {
       if (col === 'users') {
         // los usuarios no se sustituyen nunca (podría quitarle el acceso a alguien): solo se añaden los que faltan
-        if (await r.users.get(id)) { result.usersSkipped++; continue; }
+        if (await r.users.get(id) || (role.value !== 'admin' && d.role === 'admin')) { result.usersSkipped++; continue; }
       } else if (col === 'players' && mergedIds.has(id)) {
         // el jugador ya existe: se queda como está (solo se marca como master si en la copia lo era)
         if (d.isMaster === true) ops.push({ op: 'update', col: 'players', id, data: { isMaster: true } });
         continue;
-      } else if (col === 'playerNotes' && mergedIds.has(id) && (await r.playerNotes.get(id))) {
+      } else if ((col === 'playerNotes' || col === 'playerContacts') && mergedIds.has(id) && (await r[col].get(id))) {
         continue;
       }
       const op: BatchOp = { op: 'set', col, id, data: d };
@@ -122,7 +134,7 @@ export async function importBackup(b: Backup, o: ImportOptions, progress: (text:
     progress(`Guardando imágenes… ${++n} de ${heavy.length}`);
     if (op.op !== 'set') continue;
     const d = op.data as Doc;
-    const image = await shrink(d.image, op.col === 'portraits' ? PORTRAIT_IMAGE : PAGE_IMAGE);
+    const image = await shrink(d.image, op.col === 'portraits' ? PORTRAIT_IMAGE : op.col === 'sessionImages' ? SESSION_PHOTO : PAGE_IMAGE);
     await db().batch([{ ...op, data: { ...d, image } }]);
   }
   return result;

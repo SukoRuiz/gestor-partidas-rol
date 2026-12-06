@@ -12,6 +12,7 @@
 | **7 · Migración y puesta en marcha** | Copia de seguridad en Ajustes (descargar e importar, vaciando antes y conservando usuarios, listas y master) y conversor de la web anterior (`scripts/migration/convertir.mjs`). Datos reales migrados el 2026-12-04 y comprobados por el usuario. Retrato: alineación horizontal y vertical; zonas vacías sin texto de ayuda. Queda archivar el proyecto anterior | ✅ hecho |
 | **8 · Vista de jugador** | Inicio del jugador (próximas sesiones, cifras, fichas y partidas activas), Partidas y Datos con solo lo suyo, compañeros con el nombre de su personaje (copia en la partida), nombre visible = el de su jugador. Pruebas: recorrido como jugadora con las reglas reales | ✅ hecho |
 | **9 · Nuevos juegos** | Campos de fórmula (D56). Cthulhu 7.ª ed. (años 20): 351 campos y layout de 2 páginas generados desde el PDF oficial (D57), en un fichero para importar que está fuera del repo. Otros juegos: igual, a partir de su PDF o de imágenes | en curso |
+| **10 · Privacidad, historia y layouts** | En tres bloques. **1** ✅ Datos privados de master (notas de jugadores, fichas, aventuras y sesiones; enlaces de aventura), acceso del admin solo si un master se lo da; el master gestiona usuarios y hace copias; contacto del jugador (correo y teléfono) que él mismo cambia; pestaña Datos del juego y pantalla de campos en rejilla con filtros (D58–D61). **2** ✅ Fotos de las sesiones (hasta 10) y pestaña Historia en la partida y en la ficha, con las notas de master del personaje (D62). **3** ✅ Rediseño del editor de layout: páginas en miniatura, edición de cada página al 70/30 con panel, estilos con vista previa, posiciones enteras y nuevos colores de zona (D63). Los campos de partida, aparcados (abajo) | ✅ hecho |
 | Futuro | Traslado al NAS (Docker) | |
 
 La migración (fase 7) se puede ensayar antes, con una copia de los datos, en cuanto existan las fases 3–5.
@@ -29,3 +30,30 @@ No son necesarias para que la app funcione; se harán cuando encajen.
 | Animación del mimic | Animar el cofre-mimic del logo: una animación al pasar el ratón por encima y otra que se lance sola cada cierto tiempo. **Herramienta probada: Ludo.ai** (2026-12-04): su IA da buen resultado y genera vídeos MP4; hay muestras en `Rol/Mimic` (fuera del repo: «mimic jadeo.mp4», «mimic modisco.mp4», ~300 KB cada una). Falta: pasarlas a WebM/MP4 ligero (o sprite), comprobar calidad en pantallas pequeñas y respetar «reducir movimiento» del sistema. |
 | Imprimir varias fichas a la vez | Todas las de una partida o una selección (encaja en la fase 5). |
 | Exportar e importar layouts | Como archivo, para copiarlos entre juegos o guardarlos aparte. |
+| Campos de partida | Ver el apartado siguiente. Hablado el 2026-12-06 y aparcado: complica bastante; se retomará si hace falta. |
+
+### Campos de partida (propuesta aparcada)
+
+**Qué se pidió.** Una pestaña «Campos de partida» en la partida: datos que no son de un personaje sino de la mesa
+(p. ej. el nombre del barco, la fecha del calendario del juego, el dinero común, un mapa o el escudo del grupo).
+
+- Cada campo tiene **código, descripción y tipo** (los mismos tipos que los campos del juego, también **imagen**).
+- **No los edita el jugador**: solo admin y master.
+- El **contenido es de cada partida**: la misma ficha muestra valores distintos según la partida con la que se abre.
+- Se **colocan en el editor de layout** como cualquier otro campo y salen en la ficha (y al imprimir).
+- En el editor de layout, sus zonas irían en **azul** (prioridad de color: seleccionada > no imprimible > **de partida** > editable por el jugador > normal).
+
+**El problema.** El layout es del **juego** y se comparte entre partidas, pero estos campos serían de **una partida**:
+al diseñar el layout no se sabe qué campos tendrá cada partida, y una partida podría no tener un campo que el layout dibuja.
+
+**Propuesta para cuando se retome.**
+
+1. **Catálogo en el juego**: los campos de partida se definen en el juego (como los de la ficha, en otro grupo o con una
+   marca «de partida»). Así el editor de layout los conoce y los puede colocar; la partida no define campos, solo los rellena.
+2. **Valores en la partida**: un documento aparte (p. ej. `campaignValues/{campaignId}` con `values` como mapa plano y,
+   para las imágenes, documentos aparte como los retratos) que solo escriben admin y master; lo leen los jugadores de la partida.
+3. **Ficha**: al abrirla desde una partida (o con la partida activa más reciente, D38) se juntan los valores de la ficha y
+   los de la partida; sin partida, esas zonas salen vacías. Las fórmulas podrían usar campos de partida.
+4. **Pestaña en la partida** con un formulario (o el layout) para rellenarlos.
+5. **Pendiente de decidir**: si los valores de partida se copian en la copia de seguridad como el resto (sí, probablemente),
+   qué pasa al cambiar una ficha de partida y si hace falta un layout «de partida» aparte (una hoja de grupo).

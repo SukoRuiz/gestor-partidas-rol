@@ -1,4 +1,4 @@
-/* Una partida: resumen y avance, sesiones, jugadores con su ficha y datos de la partida. */
+/* Una partida: resumen y avance, sesiones, historia, jugadores con su ficha y datos de la partida. */
 import { useState } from 'preact/hooks';
 import type { Adventure, Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
 import {
@@ -26,9 +26,11 @@ import { SessionDialog } from './SessionDialog';
 import { StatsPanel, periodText } from '@/features/stats/StatsSection';
 import { campaignsOfAdventure, deleteCampaign, saveMembers } from './ops';
 import { masterOptions } from './masters';
+import { CampaignHistory } from '@/features/history/History';
 
 const TABS = [
   { id: '', label: 'Sesiones' },
+  { id: 'historia', label: 'Historia' },
   { id: 'jugadores', label: 'Jugadores y fichas' },
   { id: 'datos', label: 'Datos de la partida' },
   { id: 'estadisticas', label: 'Estadísticas' },
@@ -139,6 +141,7 @@ export function CampaignPage({ id }: { id: string }) {
       </Tabs>
 
       {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => setEditing(s)} />}
+      {tab === 'historia' && <CampaignHistory c={c} />}
       {tab === 'jugadores' && <MembersTab c={c} busy={busy} onPrint={printAll} />}
       {tab === 'datos' && <DataTab c={c} sessions={ss} />}
       {tab === 'estadisticas' && <StatsPanel key={c.id} fixed={{ campaignId: c.id }} />}

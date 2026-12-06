@@ -6,6 +6,7 @@ import { batch, computed, signal } from '@preact/signals';
 import type { Adventure, AppUser, Campaign, Character, Game, Group, Layout, ListsConfig, Player, Session, WithId } from '@/domain/types';
 import { DEFAULT_LISTS } from '@/domain/lists';
 import { byName } from '@/domain/text';
+import { canSeeMasterData } from '@/domain/roles';
 import { loadBackend, type AuthUser, type Backend, type Unsubscribe } from '@/data';
 import { errorText, toast } from '@/ui/feedback';
 
@@ -25,6 +26,8 @@ export const me = signal<WithId<AppUser> | null>(null);
 export const role = computed(() => me.value?.role ?? null);
 export const isAdmin = computed(() => role.value === 'admin');
 export const isStaff = computed(() => role.value === 'admin' || role.value === 'master');
+/** Ve los datos privados de master (notas, enlaces de aventuras): masters y admins con acceso (D58). */
+export const hasMasterData = computed(() => canSeeMasterData(me.value));
 
 /* ---------- datos compartidos ---------- */
 export const games = signal<WithId<Game>[]>([]);
@@ -124,7 +127,7 @@ function startData(u: WithId<AppUser>) {
       r.sessions.watch(onSessions, onDataError('las sesiones')),
     );
   }
-  if (u.role === 'admin') {
+  if (u.role === 'admin' || u.role === 'master') {
     dataSubs.push(r.users.watch(l => {
       users.value = l.sort((a, b) => a.id.localeCompare(b.id));
       markLoaded('users');

@@ -1,10 +1,11 @@
-/* Ajustes › Copia de seguridad (solo admin): descargar todo e importar una copia. */
+/* Ajustes › Copia de seguridad (admin y masters): descargar todo e importar una copia.
+ * Los datos privados de master solo entran si quien la hace los puede ver (D58). */
 import { useState } from 'preact/hooks';
 import { backupCounts, defaultKeptPlayers, parseBackup, type Backup } from '@/domain/backup';
 import { byName } from '@/domain/text';
 import { fmtDate } from '@/domain/time';
 import { COLLECTIONS } from '@/data/types';
-import { players, users } from '@/app/state';
+import { hasMasterData, players, users } from '@/app/state';
 import { pickFile } from '@/lib/files';
 import { ModalClose } from '@/ui/bits';
 import { Icon } from '@/ui/Icon';
@@ -15,10 +16,13 @@ import { downloadBackup, importBackup, previewMerge, type ImportResult } from '.
 /** [singular, plural] de cada colección. */
 const LABELS: Record<string, [string, string]> = {
   users: ['usuario', 'usuarios'], games: ['juego', 'juegos'], players: ['jugador', 'jugadores'],
+  playerContacts: ['contacto de jugador', 'contactos de jugadores'],
   playerNotes: ['nota de jugador', 'notas de jugadores'], groups: ['grupo', 'grupos'], config: ['lista', 'listas'],
   layouts: ['layout', 'layouts'], layoutImages: ['imagen de layout', 'imágenes de layouts'], characters: ['ficha', 'fichas'],
   portraits: ['retrato', 'retratos'], characterNotes: ['nota de ficha', 'notas de fichas'], adventures: ['aventura', 'aventuras'],
-  campaigns: ['partida', 'partidas'], sessions: ['sesión', 'sesiones'],
+  adventureNotes: ['nota de aventura', 'notas de aventuras'],
+  campaigns: ['partida', 'partidas'], sessions: ['sesión', 'sesiones'], sessionNotes: ['nota de sesión', 'notas de sesiones'],
+  sessionImages: ['foto de sesión', 'fotos de sesiones'],
 };
 const countsText = (c: Record<string, number>) =>
   COLLECTIONS.filter(k => c[k]).map(k => `${c[k]} ${LABELS[k]![c[k] === 1 ? 0 : 1]}`).join(' · ') || 'nada';
@@ -53,6 +57,12 @@ export function BackupPanel() {
         Descarga todo lo que hay en la web en un archivo, o recupera una copia (también la que prepara la migración).
         Las copias tienen datos personales: guárdalas en un sitio privado.
       </p>
+      {!hasMasterData.value && (
+        <p class="notice small">
+          <Icon name="lock" size={14} /> No ves los datos privados de master: la copia no incluirá las notas de master ni los enlaces
+          de las aventuras, y al importar no se tocan. Para una copia completa, que la haga un master (o que te dé acceso).
+        </p>
+      )}
       <div class="row wrap">
         <button class="btn" disabled={busy} onClick={save}><Icon name="download" size={16} />{busy ? 'Preparando…' : 'Descargar copia'}</button>
         <button class="btn" onClick={open}><Icon name="upload" size={16} />Importar copia…</button>
@@ -102,7 +112,8 @@ function ImportDialog({ backup, onClose }: { backup: Backup; onClose: () => void
             <div class="stack" role="status">
               <p class="notice">
                 Hecho. {result.deleted ? `Borrados ${result.deleted} documentos. ` : ''}Guardado: {countsText(result.written)}.
-                {result.usersSkipped ? ` ${result.usersSkipped} usuarios ya existían y no se han tocado.` : ''}
+                {result.usersSkipped ? ` ${result.usersSkipped} usuarios ya existían (o no los puedes dar de alta) y no se han tocado.` : ''}
+                {result.privateSkipped ? ` ${result.privateSkipped} datos privados de master no se han importado (no los ves).` : ''}
               </p>
               {result.merged.length > 0 && <p class="small muted">Unidos con jugadores que ya había: {result.merged.map(([a, b]) => `«${a}» → «${b}»`).join(', ')}.</p>}
               <p class="small muted">Comprueba los totales en «Datos» frente a la web anterior.</p>
@@ -124,7 +135,7 @@ function ImportDialog({ backup, onClose }: { backup: Backup; onClose: () => void
                     ))}
                   </div>
                   <p class="notice small" style={{ margin: 'var(--sp-3) 0 0' }}>
-                    Todo lo demás se borra: juegos, layouts, fichas, jugadores, grupos, aventuras, partidas y sesiones.
+                    Todo lo demás se borra: juegos, layouts, fichas, jugadores, grupos, aventuras, partidas y sesiones{hasMasterData.value ? ', con sus notas de master' : ' (las notas de master, que no ves, se quedan)'}.
                   </p>
                   {unlinkedLost.length > 0 && (
                     <p class="notice small" style={{ margin: 'var(--sp-2) 0 0' }}>

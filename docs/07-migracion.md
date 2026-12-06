@@ -32,7 +32,7 @@ Se puede ensayar todas las veces que haga falta: importar otra vez con «vaciar�
 ### Formato de la copia
 
 ```json
-{ "app": "gestor-partidas-rol", "version": 1, "createdAt": "…", "source": "migración",
+{ "app": "gestor-partidas-rol", "version": 2, "createdAt": "…", "source": "migración",
   "data": { "<colección>": { "<id>": { …documento sin id… } } } }
 ```
 

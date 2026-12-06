@@ -68,7 +68,7 @@
 .sheet-edit .z-ed:hover { background-color: rgb(255 226 110 / 38%); }
 .sheet-edit .z-ed:focus, .sheet-edit .z-ed:focus-visible { outline: 2px solid #d9a400; outline-offset: 0; background-color: rgb(255 240 170 / 55%); }
 .sheet-edit .z-table-frame { outline: 1px dashed rgb(0 0 0 / 18%); pointer-events: none; }
-.sheet-edit .z-np, .sheet-view .z-np { outline: 1px dashed rgb(40 90 200 / 55%); outline-offset: -1px; }
+.sheet-edit .z-np, .sheet-view .z-np { outline: 1px dashed rgb(110 110 110 / 65%); outline-offset: -1px; }
 
 /* ---------- editor de textos largos ---------- */
 .md-tools { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -40,7 +40,7 @@ export const sessionStatusLabel = (s: SessionStatus): string => SESSION_STATUS.f
 /* ---------- datos nuevos ---------- */
 
 export function newAdventure(gameId: string, name: string, duration = '', origin = '', plannedHours?: number): Data<Adventure> {
-  return { gameId, name: name.trim(), duration, origin, source: '', plannedHours, description: '', notes: '' };
+  return { gameId, name: name.trim(), duration, origin, source: '', plannedHours, description: '' };
 }
 
 /** Jugadores de la partida sin repetir (la copia `memberIds`). */
@@ -76,7 +76,7 @@ export function newSession(c: WithId<Campaign>, date = today()): Data<Session> {
   for (const m of c.members) attendance[m.playerId] = m.characterId ? { present: true, characterId: m.characterId } : { present: true };
   return {
     campaignId: c.id, memberIds: sessionMemberIds(c, attendance), date, status: date > today() ? 'planned' : 'played', title: '',
-    actualStart: c.defaultStartTime, actualEnd: '', attendance, notes: '',
+    actualStart: c.defaultStartTime, actualEnd: '', attendance, summary: '',
   };
 }
 
