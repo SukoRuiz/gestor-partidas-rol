@@ -3,8 +3,9 @@
  * Al entrar con Google se busca users/{correo}. Sin documento (o inactivo) → "sin acceso".
  * Con acceso, se escuchan las colecciones pequeñas que usa toda la app; lo demás se carga en cada pantalla. */
 import { batch, computed, signal } from '@preact/signals';
-import type { Adventure, AppUser, Campaign, Character, Game, Group, Layout, ListsConfig, Player, Session, WithId } from '@/domain/types';
-import { DEFAULT_LISTS } from '@/domain/lists';
+import type {
+  Adventure, AppUser, Campaign, Character, Game, Group, Layout, Player, Rating, RatingComment, RatingTotals, Saga, Session, WithId,
+} from '@/domain/types';
 import { byName } from '@/domain/text';
 import { canSeeMasterData } from '@/domain/roles';
 import { loadBackend, type AuthUser, type Backend, type Unsubscribe } from '@/data';
@@ -26,22 +27,28 @@ export const me = signal<WithId<AppUser> | null>(null);
 export const role = computed(() => me.value?.role ?? null);
 export const isAdmin = computed(() => role.value === 'admin');
 export const isStaff = computed(() => role.value === 'admin' || role.value === 'master');
-/** Ve los datos privados de master (notas, enlaces de aventuras): masters y admins con acceso (D58). */
-export const hasMasterData = computed(() => canSeeMasterData(me.value));
+/** Ajustes › el admin puede ver los datos de master (config/privacy; lo permite un master, D66). */
+export const adminMasterData = signal(false);
+/** Ve los datos privados de master (notas, enlaces, valoraciones): masters y el admin si se le permite (D58, D66). */
+export const hasMasterData = computed(() => canSeeMasterData(me.value, adminMasterData.value));
 
 /* ---------- datos compartidos ---------- */
 export const games = signal<WithId<Game>[]>([]);
 export const players = signal<WithId<Player>[]>([]);
 export const groups = signal<WithId<Group>[]>([]);
 export const users = signal<WithId<AppUser>[]>([]);
-export const lists = signal<ListsConfig>({ ...DEFAULT_LISTS });
 export const layouts = signal<WithId<Layout>[]>([]);
 /** Fichas: todas para admin y master; las suyas para un jugador. */
 export const characters = signal<WithId<Character>[]>([]);
+export const sagas = signal<WithId<Saga>[]>([]);
 export const adventures = signal<WithId<Adventure>[]>([]);
 /** Partidas y sesiones: todas para admin y master; las suyas para un jugador. */
 export const campaigns = signal<WithId<Campaign>[]>([]);
 export const sessions = signal<WithId<Session>[]>([]);
+/** Valoraciones (D67). Jugador: sus notas y sus comentarios. Quien ve los datos de master: sumas y comentarios. */
+export const myRatings = signal<WithId<Rating>[]>([]);
+export const ratingTotals = signal<WithId<RatingTotals>[]>([]);
+export const ratingComments = signal<WithId<RatingComment>[]>([]);
 /** Colecciones que ya han llegado al menos una vez. */
 export const loaded = signal<Record<string, boolean>>({});
 
@@ -58,24 +65,60 @@ export const layoutById = (id: string) => layouts.value.find(l => l.id === id) ?
 export const layoutsOf = (gameId: string) => layouts.value.filter(l => l.gameId === gameId);
 export const characterById = (id: string) => characters.value.find(c => c.id === id) ?? null;
 export const adventureById = (id: string) => adventures.value.find(a => a.id === id) ?? null;
+export const sagaById = (id: string) => sagas.value.find(s => s.id === id) ?? null;
 export const campaignById = (id: string) => campaigns.value.find(c => c.id === id) ?? null;
 export const sessionsOf = (campaignId: string) => sessions.value.filter(s => s.campaignId === campaignId);
 
 const markLoaded = (k: string) => { if (!loaded.value[k]) loaded.value = { ...loaded.value, [k]: true }; };
 
 let dataSubs: Unsubscribe[] = [];
+let ratingSubs: Unsubscribe[] = [];
 let meSub: Unsubscribe | null = null;
 let syncedRole: string | null = null;
+let syncedRatings: string | null = null;
+
+function stopRatings() {
+  ratingSubs.forEach(u => u());
+  ratingSubs = [];
+  syncedRatings = null;
+  batch(() => { myRatings.value = []; ratingTotals.value = []; ratingComments.value = []; });
+}
 
 function stopData() {
   dataSubs.forEach(u => u());
   dataSubs = [];
   syncedRole = null;
+  stopRatings();
   batch(() => {
     games.value = []; players.value = []; groups.value = []; users.value = []; layouts.value = []; characters.value = [];
-    adventures.value = []; campaigns.value = []; sessions.value = [];
-    lists.value = { ...DEFAULT_LISTS }; loaded.value = {};
+    sagas.value = []; adventures.value = []; campaigns.value = []; sessions.value = [];
+    adminMasterData.value = false; loaded.value = {};
   });
+}
+
+/**
+ * Valoraciones: el jugador escucha sus notas y comentarios; quien ve los datos de master, las sumas y los
+ * comentarios de todos. Se vuelve a suscribir si cambia el acceso a los datos de master.
+ */
+function startRatings(u: WithId<AppUser>, master: boolean) {
+  const key = `${u.role}:${u.playerId ?? ''}:${master}`;
+  if (syncedRatings === key) return;
+  stopRatings();
+  syncedRatings = key;
+  const r = db().repos;
+  if (u.role === 'player') {
+    if (!u.playerId) return;
+    const mine = { field: 'playerId', op: '==' as const, value: u.playerId };
+    ratingSubs.push(
+      r.ratings.watch(l => { myRatings.value = l; markLoaded('ratings'); }, onDataError('tus valoraciones'), mine),
+      r.ratingComments.watch(l => { ratingComments.value = l; }, onDataError('tus comentarios'), mine),
+    );
+  } else if (master) {
+    ratingSubs.push(
+      r.ratingTotals.watch(l => { ratingTotals.value = l; markLoaded('ratings'); }, onDataError('las valoraciones')),
+      r.ratingComments.watch(l => { ratingComments.value = l; }, onDataError('los comentarios')),
+    );
+  }
 }
 
 function onDataError(what: string) {
@@ -96,13 +139,14 @@ function startData(u: WithId<AppUser>) {
     r.games.watch(l => { games.value = l.sort(byName); markLoaded('games'); }, onDataError('los juegos')),
     r.players.watch(l => { players.value = l.sort(byName); markLoaded('players'); }, onDataError('los jugadores')),
     r.groups.watch(l => { groups.value = l.sort(byName); markLoaded('groups'); }, onDataError('los grupos')),
-    r.config.watchOne('lists', d => {
-      if (d) lists.value = { ...DEFAULT_LISTS, ...d };
-      else if (u.role === 'admin' || u.role === 'master') void r.config.set('lists', { ...DEFAULT_LISTS }).catch(() => {});
-      markLoaded('lists');
-    }, onDataError('las listas')),
+    r.config.watchOne('privacy', d => {
+      adminMasterData.value = d?.adminMasterData === true;
+      markLoaded('privacy');
+      startRatings(u, canSeeMasterData(u, adminMasterData.value));
+    }, onDataError('los ajustes')),
   );
   dataSubs.push(r.layouts.watch(l => { layouts.value = l.sort(byName); markLoaded('layouts'); }, onDataError('los layouts')));
+  dataSubs.push(r.sagas.watch(l => { sagas.value = l.sort(byName); markLoaded('sagas'); }, onDataError('las campañas')));
   const onChars = (l: WithId<Character>[]) => { characters.value = l.sort(byName); markLoaded('characters'); };
   if (u.role === 'player') {
     if (u.playerId) dataSubs.push(r.characters.watch(onChars, onDataError('tus fichas'), { field: 'playerId', op: '==', value: u.playerId }));

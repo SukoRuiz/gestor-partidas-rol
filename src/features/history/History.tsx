@@ -2,7 +2,7 @@
  * con los personajes, el resumen, las fotos y, para quien ve los datos de master, sus notas. */
 import { useEffect, useState } from 'preact/hooks';
 import type { Campaign, Character, WithId } from '@/domain/types';
-import { campaignHistory, characterHistory, memberCharacterName, sessionCharacters, type HistoryEntry } from '@/domain/history';
+import { campaignHistory, characterHistory, characterNotesList, memberCharacterName, sessionCharacters, type HistoryEntry } from '@/domain/history';
 import { characterLabel } from '@/domain/characters';
 import { renderMarkdown } from '@/domain/markdown';
 import { fmtDate } from '@/domain/time';
@@ -14,16 +14,24 @@ import { TextInput } from '@/ui/form';
 import { errorText, run, toast } from '@/ui/feedback';
 import { PhotoGrid } from './Photos';
 
+/** Notas de master de una sesión: las generales y las de cada personaje (D65). */
+interface MasterNotes { notes: string; characters: Record<string, string> }
+
 /** Notas de master de todas las sesiones (solo si se pueden ver; si no, vacío). */
-function useAllSessionNotes(): Record<string, string> {
-  const [all, setAll] = useState<Record<string, string>>({});
+function useAllSessionNotes(): Record<string, MasterNotes> {
+  const [all, setAll] = useState<Record<string, MasterNotes>>({});
   const can = hasMasterData.value;
   useEffect(() => {
     if (!can) { setAll({}); return; }
-    return db().repos.sessionNotes.watch(l => setAll(Object.fromEntries(l.map(d => [d.id, d.notes ?? '']))), () => setAll({}));
+    return db().repos.sessionNotes.watch(
+      l => setAll(Object.fromEntries(l.map(d => [d.id, { notes: d.notes ?? '', characters: d.characters ?? {} }]))),
+      () => setAll({}));
   }, [can]);
   return all;
 }
+
+/** Solo las claves de un personaje (en su historia) o todas (en la de la partida). */
+const only = (map: Record<string, string> | undefined, id?: string) => (id ? { [id]: map?.[id] ?? '' } : map);
 
 /** Nombre de un personaje: su ficha si se puede leer; si no, la copia de la partida. */
 const characterName = (c: WithId<Campaign> | null, id: string) => {
@@ -31,9 +39,19 @@ const characterName = (c: WithId<Campaign> | null, id: string) => {
   return ch ? characterLabel(ch) : memberCharacterName(c, id);
 };
 
-function Entry({ e, c, notes, highlight }: { e: HistoryEntry; c: WithId<Campaign> | null; notes?: string; highlight?: string }) {
+/**
+ * Una sesión de la historia. `characterId`: en la historia de un personaje, solo sus apuntes (los de los
+ * demás personajes no se muestran ahí).
+ */
+function Entry({ e, c, master, highlight, characterId }: {
+  e: HistoryEntry; c: WithId<Campaign> | null; master?: MasterNotes; highlight?: string; characterId?: string;
+}) {
   const s = e.session;
-  const chars = sessionCharacters(s, id => characterName(c, id));
+  const nameOf = (id: string) => characterName(c, id);
+  const chars = sessionCharacters(s, nameOf);
+  const log = characterNotesList(only(s.characterLog, characterId), nameOf);
+  const secret = characterNotesList(only(master?.characters, characterId), nameOf);
+  const notes = master?.notes;
   const label = `Sesión ${e.number}${s.title ? ` · ${s.title}` : ''}`;
   return (
     <article class="hentry" aria-label={label}>
@@ -53,11 +71,27 @@ function Entry({ e, c, notes, highlight }: { e: HistoryEntry; c: WithId<Campaign
       {s.summary?.trim()
         ? <div class="md hentry-text" dangerouslySetInnerHTML={{ __html: renderMarkdown(s.summary) }} />
         : <p class="muted small">Sin resumen.</p>}
+      {log.length > 0 && (
+        <div class="hentry-notes">
+          {log.map(n => (
+            <div key={n.characterId} class="char-note">
+              <div class="field-label"><Icon name="pen" size={14} /> {characterId ? 'Apunte' : n.name}</div>
+              <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />
+            </div>
+          ))}
+        </div>
+      )}
       <PhotoGrid ids={s.photos ?? []} label={label} />
-      {notes?.trim() && (
+      {(notes?.trim() || secret.length > 0) && (
         <div class="hentry-secret">
           <div class="field-label"><Icon name="lock" size={14} /> Notas de master</div>
-          <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(notes) }} />
+          {notes?.trim() && <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(notes) }} />}
+          {secret.map(n => (
+            <div key={n.characterId}>
+              {!characterId && <b class="small">{n.name}</b>}
+              <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />
+            </div>
+          ))}
         </div>
       )}
     </article>
@@ -73,7 +107,7 @@ export function CampaignHistory({ c }: { c: WithId<Campaign> }) {
   }
   return (
     <div class="history">
-      {list.map(e => <Entry key={e.session.id} e={e} c={c} notes={notes[e.session.id]} />)}
+      {list.map(e => <Entry key={e.session.id} e={e} c={c} master={notes[e.session.id]} />)}
     </div>
   );
 }
@@ -97,7 +131,7 @@ export function CharacterHistoryView({ ch }: { ch: WithId<Character> }) {
               <span class="muted small">· {gr.entries.length} {gr.entries.length === 1 ? 'sesión' : 'sesiones'}</span>
             </h2>
             <div class="history">
-              {gr.entries.map(e => <Entry key={e.session.id} e={e} c={c} notes={notes[e.session.id]} highlight={name} />)}
+              {gr.entries.map(e => <Entry key={e.session.id} e={e} c={c} master={notes[e.session.id]} highlight={name} characterId={ch.id} />)}
             </div>
           </section>
         );

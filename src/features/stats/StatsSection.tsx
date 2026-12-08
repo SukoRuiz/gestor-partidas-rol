@@ -11,7 +11,8 @@ import { fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, fmtRelativeDay,
 import { STATUS } from '@/domain/characters';
 import { byName } from '@/domain/text';
 import {
-  adventureById, adventures, campaignById, campaigns, characters, gameById, games, groupById, groups, isStaff, loaded, me, playerName, players, sessions,
+  adventureById, adventures, campaignById, campaigns, characters, gameById, games, groupById, groups, isStaff, loaded, me, playerName, players, sagaById,
+  sagas, sessions,
 } from '@/app/state';
 import { href, route } from '@/app/router';
 import { Icon } from '@/ui/Icon';
@@ -20,7 +21,7 @@ import { ColumnChart, Legend, MeterList, ProgressChart, SegBar } from '@/ui/char
 
 /** Enlaces directos: #/estadisticas/juego/<id>, …/grupo/<id>, …/jugador/<id>… */
 const KINDS: Record<string, keyof StatsScope> = {
-  juego: 'gameId', aventura: 'adventureId', grupo: 'groupId', master: 'masterId', partida: 'campaignId', jugador: 'playerId',
+  juego: 'gameId', campana: 'sagaId', aventura: 'adventureId', grupo: 'groupId', master: 'masterId', partida: 'campaignId', jugador: 'playerId',
 };
 export const statsHref = (kind: keyof typeof KINDS, id: string) => href('estadisticas', kind, id);
 
@@ -52,9 +53,11 @@ export function StatsPanel({ fixed = {}, initial = {} }: { fixed?: StatsScope; i
     const next = { ...s, [k]: v || undefined };
     if (k === 'gameId' && v) {
       // al cambiar de juego, fuera la aventura y la partida de otro juego
+      if (next.sagaId && sagaById(next.sagaId)?.gameId !== v) next.sagaId = undefined;
       if (next.adventureId && adventureById(next.adventureId)?.gameId !== v) next.adventureId = undefined;
       if (next.campaignId && campaignById(next.campaignId)?.gameId !== v) next.campaignId = undefined;
     }
+    if (k === 'sagaId' && v && next.adventureId && adventureById(next.adventureId)?.sagaId !== v) next.adventureId = undefined;
     return next;
   });
   // el jugador no filtra por grupo ni master (y el jugador es él)
@@ -62,7 +65,8 @@ export function StatsPanel({ fixed = {}, initial = {} }: { fixed?: StatsScope; i
 
   // opciones de los filtros, acotadas por lo ya elegido
   const cs = campaigns.value.filter(c => (!scope.gameId || c.gameId === scope.gameId) && (!scope.groupId || c.groupId === scope.groupId));
-  const advs = adventures.value.filter(a => !scope.gameId || a.gameId === scope.gameId).sort(byName);
+  const sgs = sagas.value.filter(s => !scope.gameId || s.gameId === scope.gameId).sort(byName);
+  const advs = adventures.value.filter(a => (!scope.gameId || a.gameId === scope.gameId) && (!scope.sagaId || a.sagaId === scope.sagaId)).sort(byName);
   const masterIds = [...new Set(campaigns.value.map(c => c.masterId).filter(Boolean))];
   const masters = players.value.filter(p => masterIds.includes(p.id) || p.isMaster).sort(byName);
   const years = yearsOf(sessions.value.filter(s => cs.some(c => c.id === s.campaignId)));
@@ -79,6 +83,7 @@ export function StatsPanel({ fixed = {}, initial = {} }: { fixed?: StatsScope; i
       <div class="row wrap filters">
         {sel2('year', 'Periodo', 'Desde el principio', years.map(y => ({ id: y, name: y })))}
         {sel2('gameId', 'Juego', 'Todos los juegos', games.value)}
+        {sgs.length > 0 && sel2('sagaId', 'Campaña', 'Todas las campañas', sgs)}
         {sel2('adventureId', 'Aventura', 'Todas las aventuras', advs)}
         {sel2('groupId', 'Grupo', 'Todos los grupos', groups.value)}
         {sel2('masterId', 'Master', 'Todos los masters', masters)}
@@ -92,7 +97,7 @@ export function StatsPanel({ fixed = {}, initial = {} }: { fixed?: StatsScope; i
 }
 
 function StatsView({ scope }: { scope: StatsScope }) {
-  const { campaigns: cs, sessions: ss } = applyScope(scope, campaigns.value, sessions.value);
+  const { campaigns: cs, sessions: ss } = applyScope(scope, campaigns.value, sessions.value, adventures.value);
   if (!cs.length) {
     return <div class="panel"><Empty icon="stats" title={isEmptyScope(scope) ? 'Todavía no hay partidas' : 'Nada coincide con los filtros'}>
       {isEmptyScope(scope) ? 'Las estadísticas salen de las partidas y sus sesiones.' : 'Prueba a quitar algún filtro.'}</Empty></div>;
@@ -133,6 +138,7 @@ function StatsView({ scope }: { scope: StatsScope }) {
 
       {cs.length > 1 && <CampaignTable cs={cs} ss={ss} />}
       {!scope.gameId && <Breakdown title="Por juego" icon="games" rows={breakdown(cs, ss, c => c.gameId)} name={k => gameById(k)?.name ?? '(juego borrado)'} link={k => statsHref('juego', k)} />}
+      {!scope.sagaId && !one && cs.some(c => adventureById(c.adventureId)?.sagaId) && <Breakdown title="Por campaña" icon="book" rows={breakdown(cs, ss, c => adventureById(c.adventureId)?.sagaId ?? '')} name={k => (k ? sagaById(k)?.name ?? '(campaña borrada)' : 'Aventuras independientes')} link={k => (k ? statsHref('campana', k) : undefined)} />}
       {!scope.adventureId && !one && <Breakdown title="Por aventura" icon="campaigns" rows={breakdown(cs, ss, c => c.adventureId)} name={k => adventureById(k)?.name ?? '(aventura borrada)'} link={k => statsHref('aventura', k)} />}
       {!scope.groupId && !one && <Breakdown title="Por grupo" icon="groups" rows={breakdown(cs, ss, c => c.groupId)} name={k => (k ? groupById(k)?.name ?? '(grupo borrado)' : 'Sin grupo')} link={k => (k && isStaff.value ? statsHref('grupo', k) : undefined)} />}
       {!one && <MastersTable cs={cs} ss={ss} />}
@@ -314,7 +320,7 @@ function CampaignTable({ cs, ss }: { cs: WithId<Campaign>[]; ss: Session[] }) {
 }
 
 function Breakdown({ title, icon, rows, name, link }: {
-  title: string; icon: 'games' | 'campaigns' | 'groups'; rows: ReturnType<typeof breakdown>; name: (k: string) => string; link: (k: string) => string | undefined;
+  title: string; icon: 'games' | 'campaigns' | 'groups' | 'book'; rows: ReturnType<typeof breakdown>; name: (k: string) => string; link: (k: string) => string | undefined;
 }) {
   if (rows.length < 2) return null;
   return (

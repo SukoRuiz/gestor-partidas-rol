@@ -3,8 +3,8 @@
  * Admin y master lo cambian todo; el jugador, su retrato y los campos editables por el jugador.
  * Abierta desde una partida (#/fichas/<id>/partida/<partida>), usa el layout de esa partida. */
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Character, CharacterStatus, FieldDef, Game, LayoutPage, Paper, WithId } from '@/domain/types';
-import { PAPERS, paperMM, paperOf } from '@/domain/layouts';
+import type { Character, CharacterStatus, FieldDef, Game, WithId } from '@/domain/types';
+import { PAPERS, paperOf } from '@/domain/layouts';
 import { plural } from '@/domain/time';
 import { STATUS, characterLabel, statusLabel } from '@/domain/characters';
 import { baseFontSize, effectiveTextStyle } from '@/domain/textStyle';
@@ -16,6 +16,7 @@ import { campaignLayoutFor } from '@/domain/campaigns';
 import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
+import { PagerSeg, ZoomSeg, realScale, type Zoom } from '@/ui/viewer';
 import { Avatar, Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { SheetPage } from '@/sheet/SheetPage';
@@ -35,15 +36,8 @@ export function CharacterPage({ id, campaignId, history = false }: { id: string;
 }
 
 /* ---------- zoom y páginas ---------- */
-/** Zoom 1 (100 %) = tamaño real del papel en pantalla (96 px por pulgada). 'fit' = ajustar al ancho. */
-type Zoom = number | 'fit';
-const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const PX_PER_MM = 96 / 25.4;
 /** Ancho máximo de la página al ajustar (más ancha se lee peor). */
 const FIT_MAX = 1300;
-const realScale = (paper: Paper, page: LayoutPage) => (paperMM(paper, page)[0] * PX_PER_MM) / page.width;
-const stepZoom = (z: number, dir: 1 | -1) =>
-  (dir > 0 ? ZOOM_STEPS.find(s => s > z + 0.005) : [...ZOOM_STEPS].reverse().find(s => s < z - 0.005)) ?? z;
 // se recuerdan al cambiar de ficha (carrusel)
 let lastZoom: Zoom = 'fit';
 let lastPage = 0;
@@ -122,7 +116,6 @@ function Sheet({ c, g, campaignId, history }: { c: WithId<Character>; g: WithId<
   const real = layout && page ? realScale(paperOf(layout), page) : 1;
   const fit = page ? Math.max(0.05, Math.min(wrapW - 2, FIT_MAX) / page.width) : 1;
   const scale = zoom === 'fit' ? fit : zoom * real;
-  const pct = Math.round((scale / real) * 100);
   const print = async () => { await ed.flush(); const it = item(); if (it) await printSheets([it]).catch(e => toast(errorText(e), 'error')); };
 
   return (
@@ -177,20 +170,11 @@ function Sheet({ c, g, campaignId, history }: { c: WithId<Character>; g: WithId<
         {layout && page && (<>
           <div class="bar-group">
             <span class="field-label">Página</span>
-            <div class="seg" role="group" aria-label="Páginas">
-              <button type="button" aria-label="Página anterior" title="Página anterior" disabled={pageIdx === 0} onClick={() => setPi(pageIdx - 1)}><Icon name="left" size={16} /></button>
-              <span class="seg-label" aria-live="polite">{pageIdx + 1} de {n}{page.name ? <span class="muted seg-sub">· {page.name}</span> : null}</span>
-              <button type="button" aria-label="Página siguiente" title="Página siguiente" disabled={pageIdx >= n - 1} onClick={() => setPi(pageIdx + 1)}><Icon name="right" size={16} /></button>
-            </div>
+            <PagerSeg index={pageIdx} total={n} name={page.name} onGo={setPi} />
           </div>
           <div class="bar-group">
             <span class="field-label">Zoom</span>
-            <div class="seg" role="group" aria-label="Zoom">
-              <button type="button" aria-label="Reducir" title="Reducir" disabled={pct <= ZOOM_STEPS[0]! * 100} onClick={() => setZoom(stepZoom(scale / real, -1))}><Icon name="minus" size={16} /></button>
-              <button type="button" class="seg-label" title="Tamaño real (100 %)" onClick={() => setZoom(1)}>{pct} %</button>
-              <button type="button" aria-label="Ampliar" title="Ampliar" disabled={pct >= ZOOM_STEPS.at(-1)! * 100} onClick={() => setZoom(stepZoom(scale / real, 1))}><Icon name="plus" size={16} /></button>
-              <button type="button" class={zoom === 'fit' ? 'on' : ''} aria-pressed={zoom === 'fit'} title="Ajustar al ancho de la pantalla" onClick={() => setZoom('fit')}>Ajustar</button>
-            </div>
+            <ZoomSeg zoom={zoom} current={scale / real} onZoom={setZoom} />
           </div>
         </>)}
         <span class="grow" />

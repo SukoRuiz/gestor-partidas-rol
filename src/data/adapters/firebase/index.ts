@@ -5,7 +5,7 @@ import {
   GoogleAuthProvider, browserPopupRedirectResolver, connectAuthEmulator, getAuth, onAuthStateChanged, signInWithPopup, signOut,
 } from 'firebase/auth';
 import {
-  collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, initializeFirestore, memoryLocalCache,
+  collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, increment, initializeFirestore, memoryLocalCache,
   onSnapshot, persistentLocalCache, persistentMultipleTabManager, query, setDoc, updateDoc, where, writeBatch,
   type DocumentData, type DocumentSnapshot, type Query,
 } from 'firebase/firestore';
@@ -89,6 +89,7 @@ export function createFirebaseBackend(): Backend {
         const ref = doc(db, o.col, o.id);
         if (o.op === 'delete') b.delete(ref);
         else if (o.op === 'set') b.set(ref, { createdAt: now(), ...o.data, ...meta });
+        else if (o.op === 'increment') b.set(ref, { ...Object.fromEntries(Object.entries(o.data).map(([k, v]) => [k, increment(v)])), ...meta }, { merge: true });
         else b.update(ref, { ...patchData(o.data), ...meta });
       }
       await b.commit();

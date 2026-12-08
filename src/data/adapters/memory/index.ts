@@ -5,7 +5,6 @@
  * Entra solo con un usuario de ejemplo cuyo rol se elige con VITE_DEMO_ROLE (admin por defecto).
  */
 import type { Role, WithId } from '@/domain/types';
-import { DEFAULT_LISTS } from '@/domain/lists';
 import { COLLECTIONS, type AuthService, type AuthUser, type Backend, type BatchOp, type Collections, type CollectionName, type Filter, type Repo } from '../../types';
 import { demoData } from './demo';
 
@@ -34,8 +33,8 @@ export function createMemoryBackend(): Backend {
   // datos de ejemplo + el usuario de la sesión
   const seed = demoData();
   for (const [c, docs] of Object.entries(seed)) for (const [id, d] of Object.entries(docs)) table(c as CollectionName).set(id, d);
-  table('users').set(me.email, { role, active: true, playerId: role === 'player' ? 'demo-p1' : undefined, masterDataAccess: role === 'admin' || undefined });
-  table('config').set('lists', { ...DEFAULT_LISTS });
+  table('users').set(me.email, { role, active: true, playerId: role === 'player' ? 'demo-p1' : undefined });
+  table('config').set('privacy', { adminMasterData: true });
 
   let signedIn = true;
   const authCbs = new Set<(u: AuthUser | null) => void>();
@@ -54,6 +53,11 @@ export function createMemoryBackend(): Backend {
     const meta = { updatedAt: now(), updatedBy: me.email };
     if (o.op === 'delete') t.delete(o.id);
     else if (o.op === 'set') t.set(o.id, { createdAt: now(), ...clone(o.data as Doc), ...meta });
+    else if (o.op === 'increment') {
+      const next: Doc = { ...(t.get(o.id) ?? { createdAt: now() }) };
+      for (const [k, v] of Object.entries(o.data)) next[k] = (typeof next[k] === 'number' ? (next[k] as number) : 0) + v;
+      t.set(o.id, { ...next, ...meta });
+    }
     else {
       const cur = t.get(o.id);
       if (!cur) throw new Error(`No existe ${o.col}/${o.id}`);

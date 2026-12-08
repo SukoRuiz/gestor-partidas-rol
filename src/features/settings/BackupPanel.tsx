@@ -17,12 +17,14 @@ import { downloadBackup, importBackup, previewMerge, type ImportResult } from '.
 const LABELS: Record<string, [string, string]> = {
   users: ['usuario', 'usuarios'], games: ['juego', 'juegos'], players: ['jugador', 'jugadores'],
   playerContacts: ['contacto de jugador', 'contactos de jugadores'],
-  playerNotes: ['nota de jugador', 'notas de jugadores'], groups: ['grupo', 'grupos'], config: ['lista', 'listas'],
+  playerNotes: ['nota de jugador', 'notas de jugadores'], groups: ['grupo', 'grupos'], config: ['ajuste', 'ajustes'],
   layouts: ['layout', 'layouts'], layoutImages: ['imagen de layout', 'imágenes de layouts'], characters: ['ficha', 'fichas'],
   portraits: ['retrato', 'retratos'], characterNotes: ['nota de ficha', 'notas de fichas'], adventures: ['aventura', 'aventuras'],
   adventureNotes: ['nota de aventura', 'notas de aventuras'],
   campaigns: ['partida', 'partidas'], sessions: ['sesión', 'sesiones'], sessionNotes: ['nota de sesión', 'notas de sesiones'],
-  sessionImages: ['foto de sesión', 'fotos de sesiones'],
+  sessionImages: ['foto de sesión', 'fotos de sesiones'], sagas: ['campaña', 'campañas'],
+  ratings: ['nota de valoración', 'notas de valoración'], ratingTotals: ['media de valoración', 'medias de valoración'],
+  ratingComments: ['comentario de valoración', 'comentarios de valoración'],
 };
 const countsText = (c: Record<string, number>) =>
   COLLECTIONS.filter(k => c[k]).map(k => `${c[k]} ${LABELS[k]![c[k] === 1 ? 0 : 1]}`).join(' · ') || 'nada';
@@ -123,7 +125,7 @@ function ImportDialog({ backup, onClose }: { backup: Backup; onClose: () => void
               <Toggle checked={clean} onChange={setClean} label="Vaciar la web antes de importar" disabled={running} />
               {clean ? (
                 <fieldset class="subform">
-                  <legend class="field-label">Se conservan los usuarios, las listas de Ajustes y estos jugadores</legend>
+                  <legend class="field-label">Se conservan los usuarios, los ajustes y estos jugadores</legend>
                   {players.value.length === 0 && <p class="muted small">No hay jugadores.</p>}
                   <div class="check-grid">
                     {[...players.value].sort(byName).map(p => (

@@ -2,11 +2,12 @@
 import { useState } from 'preact/hooks';
 import type { Campaign, CampaignMember, CampaignStatus, WithId } from '@/domain/types';
 import { CAMPAIGN_STATUS, campaignStatusLabel, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
+import { adventurePath, sagaOrder } from '@/domain/sagas';
 import { fmtDay, fmtHours, fmtNum, fmtPct, fmtRelativeDay, parseNumber, plural } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
 import { byName, matches } from '@/domain/text';
 import {
-  adventureById, adventures, campaigns, characterById, characters, db, gameById, games, groupById, groups, isStaff, lists, loaded, playerName, players, sessionsOf,
+  adventureById, adventures, campaigns, characterById, characters, db, gameById, games, groupById, groups, isStaff, loaded, playerName, players, sagaById, sagas, sessionsOf,
 } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { BatchOp } from '@/data';
@@ -42,12 +43,12 @@ export function CampaignList({ gameId, groupId }: { gameId?: string; groupId?: s
   const all = campaignsSorted();
   const list = all.filter(c =>
     (!gid || c.gameId === gid) && (!kid || c.groupId === kid) && (!fStatus || c.status === fStatus)
-    && (!q || matches(`${c.name} ${adventureById(c.adventureId)?.name ?? ''} ${playerName(c.masterId)}`, q)));
+    && (!q || matches(`${c.name} ${adventureById(c.adventureId)?.name ?? ''} ${sagaById(adventureById(c.adventureId)?.sagaId ?? '')?.name ?? ''} ${playerName(c.masterId)}`, q)));
 
   return (
     <>
       <div class="row wrap filters">
-        <input class="input filter-search" type="search" placeholder="Buscar partida, aventura o master" aria-label="Buscar partidas" value={q}
+        <input class="input filter-search" type="search" placeholder="Buscar partida, aventura, campaña o master" aria-label="Buscar partidas" value={q}
           onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} />
         {!gameId && (
           <select class="input" aria-label="Juego" value={fGame} onChange={e => setGame((e.currentTarget as HTMLSelectElement).value)}>
@@ -88,6 +89,7 @@ export const campaignsSorted = () => sortCampaigns(campaigns.value, c => lastAnd
 export function CampaignCard({ c }: { c: WithId<Campaign> }) {
   const g = gameById(c.gameId);
   const adv = adventureById(c.adventureId);
+  const { saga } = adventurePath(adv, sagaById);
   const group = groupById(c.groupId);
   const ss = sessionsOf(c.id);
   const { last, next } = lastAndNext(ss);
@@ -104,6 +106,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
         <Chip tone={tone}>{campaignStatusLabel(c.status)}</Chip>
       </div>
       <h3>{c.name}</h3>
+      {saga && <div class="small gold"><Icon name="book" size={14} /> {saga.name}</div>}
       <div class="muted small">
         {[adv && adv.name !== c.name ? adv.name : '', group?.name, `master ${playerName(c.masterId)}`, plural(c.members.length, 'jugador', 'jugadores')].filter(Boolean).join(' · ')}
         {noSheet > 0 && c.status !== 'finished' && <span class="gold"> · {noSheet} sin ficha</span>}
@@ -127,15 +130,33 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
 
 const NEW_ADV = '__new__';
 
-function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; groupId: string; onClose: () => void }) {
+/** Opciones de aventura de un juego: las independientes y, aparte, las de cada campaña en su orden. */
+export function AdventureOptions({ gameId }: { gameId: string }) {
+  const singles = adventures.value.filter(a => a.gameId === gameId && !a.sagaId);
+  const gs = sagas.value.filter(s => s.gameId === gameId);
+  return (
+    <>
+      {singles.length > 0 && <optgroup label="Aventuras independientes">{singles.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}
+      {gs.map(s => {
+        const list = sagaOrder(s, adventures.value);
+        return list.length > 0 && (
+          <optgroup key={s.id} label={`Campaña: ${s.name}`}>
+            {list.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </optgroup>
+        );
+      })}
+    </>
+  );
+}
+
+export function NewCampaignDialog({ gameId, groupId, adventureId, onClose }: { gameId: string; groupId: string; adventureId?: string; onClose: () => void }) {
   const firstGame = gameId || games.value.find(g => g.active)?.id || games.value[0]?.id || '';
   const [gid, setGid] = useState(firstGame);
-  const [name, setName] = useState('');
+  const preset = adventureId ? adventureById(adventureId) : null;
+  const [name, setName] = useState(preset?.name ?? '');
   const gameAdvs = adventures.value.filter(a => a.gameId === gid);
-  const [advId, setAdvId] = useState(gameAdvs[0]?.id ?? NEW_ADV);
+  const [advId, setAdvId] = useState(adventureId ?? gameAdvs[0]?.id ?? NEW_ADV);
   const [advName, setAdvName] = useState('');
-  const [advDuration, setAdvDuration] = useState(lists.value.adventureDurations.find(o => o.id === 'campana')?.id ?? lists.value.adventureDurations[0]?.id ?? '');
-  const [advOrigin, setAdvOrigin] = useState(lists.value.adventureOrigins[0]?.id ?? '');
   const [advHours, setAdvHours] = useState('');
   const [masterId, setMasterId] = useState(defaultMaster);
   const firstGroup = groupId || groups.value.find(g => g.active)?.id || '';
@@ -175,7 +196,7 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
     let adventureId = advId;
     if (newAdv) {
       adventureId = r.adventures.newId();
-      ops.push({ op: 'set', col: 'adventures', id: adventureId, data: newAdventure(gid, advName.trim() || name.trim(), advDuration, advOrigin, parseNumber(advHours)) });
+      ops.push({ op: 'set', col: 'adventures', id: adventureId, data: newAdventure(gid, advName.trim() || name.trim(), parseNumber(advHours)) });
     }
     const members: CampaignMember[] = picked.map(pid => {
       const ch = sheetOf(pid);
@@ -206,9 +227,15 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
             </label>
             <label class="field-main">
               <span class="field-label">Aventura</span>
-              <select class="input" value={advId} onChange={e => setAdvId((e.currentTarget as HTMLSelectElement).value)}>
-                {adventures.value.filter(a => a.gameId === gid).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-                <option value={NEW_ADV}>+ Nueva aventura…</option>
+              <select class="input" value={advId} onChange={e => {
+                const v = (e.currentTarget as HTMLSelectElement).value;
+                // el nombre de la partida sigue al de la aventura mientras no se haya escrito otro
+                const prev = adventureById(advId)?.name ?? '';
+                if (v !== NEW_ADV && (!name.trim() || name === prev)) setName(adventureById(v)?.name ?? name);
+                setAdvId(v);
+              }}>
+                <AdventureOptions gameId={gid} />
+                <option value={NEW_ADV}>+ Nueva aventura independiente…</option>
               </select>
             </label>
             {newAdv && (
@@ -217,18 +244,6 @@ function NewCampaignDialog({ gameId, groupId, onClose }: { gameId: string; group
                   <label class="field-main">
                     <span class="field-label">Nombre de la aventura</span>
                     <input class="input" value={advName} placeholder={name.trim() || 'Como la partida'} onInput={e => setAdvName((e.currentTarget as HTMLInputElement).value)} />
-                  </label>
-                  <label class="field-main">
-                    <span class="field-label">Duración</span>
-                    <select class="input" value={advDuration} onChange={e => setAdvDuration((e.currentTarget as HTMLSelectElement).value)}>
-                      {lists.value.adventureDurations.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-                    </select>
-                  </label>
-                  <label class="field-main">
-                    <span class="field-label">Origen</span>
-                    <select class="input" value={advOrigin} onChange={e => setAdvOrigin((e.currentTarget as HTMLSelectElement).value)}>
-                      {lists.value.adventureOrigins.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-                    </select>
                   </label>
                   <label class="field-main">
                     <span class="field-label">Horas previstas</span>

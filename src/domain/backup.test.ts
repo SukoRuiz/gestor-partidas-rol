@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BACKUP_APP, backupCounts, cleanupTargets, defaultKeptPlayers, makeBackup, matchPlayers, missingOptions, parseBackup, remapPlayers,
+  BACKUP_APP, backupCounts, cleanupTargets, defaultKeptPlayers, makeBackup, matchPlayers, parseBackup, remapPlayers,
   upgradeData, type BackupData,
 } from './backup';
-import { DEFAULT_LISTS } from './lists';
 
 const KNOWN = ['users', 'players', 'playerNotes', 'characters', 'groups', 'campaigns', 'sessions', 'config', 'adventures'];
 
@@ -62,14 +61,41 @@ describe('copias de seguridad', () => {
     expect(Object.keys(r.sessions!.s1!.attendance as object)).toEqual(['keep', 'p2']);
   });
 
-  it('añade a las listas las opciones que usan las aventuras y faltan', () => {
-    const lists = { adventureDurations: [{ id: 'one-shot', label: 'One-shot' }], adventureOrigins: DEFAULT_LISTS.adventureOrigins };
-    const r = missingOptions(lists, { a1: { duration: 'campana', origin: 'publicada' }, a2: { duration: 'rara', origin: '' } });
-    expect(r?.adventureDurations).toEqual([
-      { id: 'one-shot', label: 'One-shot' }, { id: 'campana', label: 'Campaña' }, { id: 'rara', label: 'rara' },
-    ]);
-    expect(r?.adventureOrigins).toEqual(DEFAULT_LISTS.adventureOrigins);
-    expect(missingOptions(DEFAULT_LISTS, { a1: { duration: 'campana', origin: 'publicada' } })).toBeNull();
+  it('cambia también el jugador de los comentarios de valoración (y su id)', () => {
+    const r = remapPlayers({
+      ratingComments: { k1__old: { campaignId: 'k1', playerId: 'old', comment: 'Bien', read: false } },
+      campaigns: { k1: { masterId: 'm', members: [], memberIds: [], attendedIds: ['old'] } },
+    }, new Map([['old', 'keep']]));
+    expect(r.ratingComments).toEqual({ k1__keep: { campaignId: 'k1', playerId: 'keep', comment: 'Bien', read: false } });
+    expect(r.campaigns!.k1!.attendedIds).toEqual(['keep']);
+  });
+});
+
+describe('copias antiguas (D64, D68)', () => {
+  it('quita la duración, el origen y las listas', () => {
+    const r = upgradeData({
+      adventures: { a1: { name: 'A', duration: 'campana', origin: 'publicada', source: 'Libro' } },
+      config: { lists: { adventureDurations: [] }, privacy: { adminMasterData: true } },
+    });
+    expect(r.adventures).toEqual({ a1: { name: 'A', source: 'Libro' } });
+    expect(r.config).toEqual({ privacy: { adminMasterData: true } });
+    expect(upgradeData(r)).toEqual(r);
+  });
+
+  it('quien figura en una sesión pasa a ser jugador de la partida, y la partida sabe quién ha venido', () => {
+    const r = upgradeData({
+      campaigns: { k1: { name: 'K', members: [{ playerId: 'p1', characterId: 'c1' }], memberIds: ['p1'] } },
+      sessions: {
+        s1: { campaignId: 'k1', date: '2026-01-01', status: 'played', summary: '', attendance: { p1: { present: true, characterId: 'c1' }, p2: { present: false } } },
+        s2: { campaignId: 'k1', date: '2026-02-01', status: 'played', summary: '', attendance: { p2: { present: true, characterId: 'c2' } } },
+        s3: { campaignId: 'k1', date: '2026-03-01', status: 'planned', summary: '', attendance: { p3: { present: true } } },
+      },
+    });
+    expect(r.campaigns!.k1).toEqual({
+      name: 'K', members: [{ playerId: 'p1', characterId: 'c1' }, { playerId: 'p2', characterId: 'c2' }, { playerId: 'p3' }],
+      memberIds: ['p1', 'p2', 'p3'], attendedIds: ['p1', 'p2'],
+    });
+    expect(upgradeData(r)).toEqual(r);
   });
 });
 

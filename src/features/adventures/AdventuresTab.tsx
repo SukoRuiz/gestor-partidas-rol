@@ -1,66 +1,22 @@
-/* Aventuras de un juego: lista y ventana para crearlas o cambiarlas. */
+/* Aventuras de un juego (pestaña del juego) y ventana para crear o cambiar una aventura: datos, campaña y
+ * arco (D64), y las notas y enlaces privados del master. */
 import { useEffect, useState } from 'preact/hooks';
-import type { Adventure, AdventureLink, AdventureNotes, Game, ListOption, WithId } from '@/domain/types';
+import type { Adventure, AdventureLink, AdventureNotes, Game, WithId } from '@/domain/types';
 import { newAdventure } from '@/domain/campaigns';
-import { fmtNum, parseNumber } from '@/domain/time';
-import { adventures, db, hasMasterData, lists } from '@/app/state';
+import { nextOrder } from '@/domain/sagas';
+import { parseNumber } from '@/domain/time';
+import { adventures, db, gameById, games, hasMasterData, sagaById, sagas } from '@/app/state';
 import { cleanLinks, cleanUrl, linkTitle } from '@/domain/privacy';
 import { href } from '@/app/router';
 import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton, ModalClose } from '@/ui/bits';
+import { IconButton, ModalClose } from '@/ui/bits';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
 import { campaignsOfAdventure } from '@/features/campaigns/ops';
-
-export const optionLabel = (list: ListOption[], id: string) => list.find(o => o.id === id)?.label ?? '';
+import { AdventureList } from './AdventuresSection';
 
 export function AdventuresTab({ game }: { game: WithId<Game> }) {
-  const [editing, setEditing] = useState<WithId<Adventure> | 'new' | null>(null);
-  const list = adventures.value.filter(a => a.gameId === game.id);
-  const l = lists.value;
-  const priv = useAllAdventureNotes();
-  return (
-    <>
-      <div class="row wrap" style={{ marginBottom: 'var(--sp-4)' }}>
-        <p class="muted grow" style={{ margin: '0' }}>Aventuras de este juego. Una partida es una aventura jugada por un grupo; la segunda parte de una aventura es otra aventura.</p>
-        <button class="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" />Nueva aventura</button>
-      </div>
-      {list.length === 0 ? (
-        <div class="panel"><Empty icon="campaigns" title="Todavía no hay aventuras">Crea la primera con «Nueva aventura» (también se pueden crear al empezar una partida).</Empty></div>
-      ) : (
-        <div class="cards">
-          {list.map(a => {
-            const used = campaignsOfAdventure(a.id);
-            return (
-              <button key={a.id} type="button" class="card card-btn" onClick={() => setEditing(a)}>
-                <span class="card-bar" style={{ background: game.color }} />
-                <div class="row wrap">
-                  {a.duration && <Chip>{optionLabel(l.adventureDurations, a.duration)}</Chip>}
-                  {a.origin && <Chip tone="muted">{optionLabel(l.adventureOrigins, a.origin)}</Chip>}
-                  {a.plannedHours != null && <Chip tone="muted">{fmtNum(a.plannedHours)} h previstas</Chip>}
-                  {(priv[a.id]?.links.length ?? 0) > 0 && <Chip tone="muted"><Icon name="link" size={14} />{priv[a.id]!.links.length}</Chip>}
-                </div>
-                <h3>{a.name}</h3>
-                <div class="muted small">{used.length ? `${used.length} ${used.length === 1 ? 'partida' : 'partidas'}` : 'Sin partidas'}{a.source ? ` · ${a.source}` : ''}</div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {editing && <AdventureDialog game={game} adventure={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </>
-  );
-}
-
-/** Notas y enlaces de todas las aventuras (solo si se pueden ver los datos de master). */
-function useAllAdventureNotes(): Record<string, AdventureNotes> {
-  const [all, setAll] = useState<Record<string, AdventureNotes>>({});
-  const can = hasMasterData.value;
-  useEffect(() => {
-    if (!can) { setAll({}); return; }
-    return db().repos.adventureNotes.watch(l => setAll(Object.fromEntries(l.map(d => [d.id, { notes: d.notes ?? '', links: d.links ?? [] }]))), () => setAll({}));
-  }, [can]);
-  return all;
+  return <AdventureList gameId={game.id} />;
 }
 
 /** Notas y enlaces de una aventura (null = cargando; vacío si no se pueden ver). */
@@ -74,17 +30,28 @@ function useAdventureNotes(id: string | null): AdventureNotes | null {
   return n;
 }
 
-/** Crear o cambiar una aventura. */
-export function AdventureDialog({ game, adventure, onClose, onCreated }: {
+/**
+ * Crear o cambiar una aventura. `place`: campaña (y arco) donde se crea una nueva. `chooseGame`: se puede
+ * elegir el juego (aventura nueva desde la sección Aventuras).
+ */
+export function AdventureDialog({ game: initialGame, adventure, onClose, onCreated, place, chooseGame }: {
   game: WithId<Game>; adventure: WithId<Adventure> | null; onClose: () => void; onCreated?: (id: string) => void;
+  place?: { sagaId: string; arcId?: string }; chooseGame?: boolean;
 }) {
-  const l = lists.value;
   const [d, setD] = useState<Data<Adventure>>(() => {
-    if (!adventure) return newAdventure(game.id, '', l.adventureDurations[0]?.id ?? '', l.adventureOrigins[0]?.id ?? '');
+    if (!adventure) return newAdventure(initialGame.id, '', undefined, place ? { ...place, order: undefined } : {});
     const { id: _i, createdAt: _c, updatedAt: _u, updatedBy: _b, ...rest } = adventure;
-    return rest;
+    const { duration: _d, origin: _o, ...clean } = rest as Data<Adventure> & { duration?: string; origin?: string };
+    return clean;
   });
   const set = (patch: Partial<Data<Adventure>>) => setD(x => ({ ...x, ...patch }));
+  const game = gameById(d.gameId) ?? initialGame;
+  const gameSagas = sagas.value.filter(s => s.gameId === d.gameId);
+  const saga = d.sagaId ? sagaById(d.sagaId) : null;
+  const setSaga = (sagaId: string) => {
+    const s = sagaId ? sagaById(sagaId) : null;
+    set({ sagaId: sagaId || undefined, arcId: s?.hasArcs ? s.arcs.at(-1)?.id : undefined });
+  };
   // horas como texto mientras se escriben (para poder poner "12,5")
   const [hours, setHours] = useState(d.plannedHours?.toString().replace('.', ',') ?? '');
   const used = adventure ? campaignsOfAdventure(adventure.id) : [];
@@ -98,8 +65,19 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
     e.preventDefault();
     if (!d.name.trim()) return;
     const { notes: _old, ...rest } = d as Data<Adventure> & { notes?: string };
-    const data = { ...rest, name: d.name.trim(), plannedHours: parseNumber(hours) };
+    const data: Data<Adventure> = { ...rest, name: d.name.trim(), plannedHours: parseNumber(hours) };
     const id = adventure?.id ?? db().repos.adventures.newId();
+    // campaña y arco: sin campaña, ni arco ni orden; al cambiar de sitio, al final de su nuevo bloque
+    if (!data.sagaId) { delete data.sagaId; delete data.arcId; delete data.order; }
+    else {
+      const s = sagaById(data.sagaId);
+      if (!s?.hasArcs || !s.arcs.some(a => a.id === data.arcId)) delete data.arcId;
+      const moved = !adventure || adventure.sagaId !== data.sagaId || (adventure.arcId ?? '') !== (data.arcId ?? '');
+      if (moved || data.order == null) {
+        data.order = nextOrder(adventures.value.filter(a => a.id !== id && a.sagaId === data.sagaId && (!s?.hasArcs || a.arcId === data.arcId)));
+      }
+    }
+    if (data.plannedHours == null) delete data.plannedHours;
     const ops: BatchOp[] = [{ op: 'set', col: 'adventures', id, data: adventure?.createdAt ? { ...data, createdAt: adventure.createdAt } : data }];
     // las notas y enlaces van aparte (solo masters); solo se escriben si han cambiado
     const nextPriv: AdventureNotes = { notes: p.notes, links: cleanLinks(p.links) };
@@ -128,26 +106,37 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="adv-title">
         <ModalClose onClick={onClose} />
         <form class="stack" onSubmit={save}>
-          <h2 id="adv-title">{adventure ? 'Aventura' : 'Nueva aventura'} <span class="muted small">· {game.name}</span></h2>
+          <h2 id="adv-title">{adventure ? 'Aventura' : 'Nueva aventura'} {!chooseGame && <span class="muted small">· {game.name}</span>}</h2>
           <div class="form">
             <label class="field-main field-wide">
               <span class="field-label">Nombre</span>
               <input class="input" value={d.name} required autoFocus onInput={e => set({ name: (e.currentTarget as HTMLInputElement).value })} />
             </label>
+            {chooseGame && (
+              <label class="field-main">
+                <span class="field-label">Juego</span>
+                <select class="input" value={d.gameId} onChange={e => setD(x => ({ ...x, gameId: (e.currentTarget as HTMLSelectElement).value, sagaId: undefined, arcId: undefined }))}>
+                  {games.value.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </label>
+            )}
             <label class="field-main">
-              <span class="field-label">Duración</span>
-              <select class="input" value={d.duration} onChange={e => set({ duration: (e.currentTarget as HTMLSelectElement).value })}>
-                <option value="">—</option>
-                {l.adventureDurations.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              <span class="field-label">Campaña</span>
+              <select class="input" value={d.sagaId ?? ''} onChange={e => setSaga((e.currentTarget as HTMLSelectElement).value)}>
+                <option value="">— Aventura independiente —</option>
+                {gameSagas.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
-            <label class="field-main">
-              <span class="field-label">Origen</span>
-              <select class="input" value={d.origin} onChange={e => set({ origin: (e.currentTarget as HTMLSelectElement).value })}>
-                <option value="">—</option>
-                {l.adventureOrigins.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
-            </label>
+            {saga?.hasArcs && (
+              <label class="field-main">
+                <span class="field-label">Arco narrativo</span>
+                <select class="input" value={d.arcId ?? ''} onChange={e => set({ arcId: (e.currentTarget as HTMLSelectElement).value || undefined })}>
+                  {!saga.arcs.length && <option value="">La campaña aún no tiene arcos</option>}
+                  {saga.arcs.length > 0 && !saga.arcs.some(a => a.id === d.arcId) && <option value="">— Sin arco —</option>}
+                  {saga.arcs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+            )}
             <label class="field-main" title="Horas de juego en que debería terminarse: con ellas se mide el avance de sus partidas">
               <span class="field-label">Horas previstas</span>
               <input class="input" inputMode="decimal" value={hours} placeholder="p. ej. 40" onInput={e => setHours((e.currentTarget as HTMLInputElement).value)} />
@@ -182,6 +171,7 @@ export function AdventureDialog({ game, adventure, onClose, onCreated }: {
           {used.length > 0 && (
             <p class="muted small">Partidas: {used.map((c, i) => <span key={c.id}>{i > 0 && ', '}<a href={href('partidas', c.id)}>{c.name}</a></span>)}</p>
           )}
+          {saga && adventure && <p class="muted small" style={{ margin: '0' }}>En la campaña <a href={href('aventuras', 'campana', saga.id)}>{saga.name}</a>.</p>}
           <div class="row">
             {adventure && <button type="button" class="btn btn-ghost" onClick={remove}><Icon name="trash" size={16} />Borrar</button>}
             <span class="grow" />

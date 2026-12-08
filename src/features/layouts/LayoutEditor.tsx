@@ -2,7 +2,7 @@
  *  - Páginas (#/juegos/<juego>/layouts/<id>): datos del layout (nombre, papel, estilo) y las páginas en miniatura
  *    (cambiar nombre, ordenar, cambiar la imagen, quitar y añadir).
  *  - Una página (…/<id>/<página>): la página a la izquierda (70 %, con su propio scroll) y un panel a la derecha (30 %):
- *    opciones fijas (volver, página «N de T», Editar zonas / Ver con datos, zoom) y debajo, según el modo, la zona
+ *    arriba, compactas, las opciones fijas (volver, deshacer, página, modo zonas / con datos, zoom: los mismos controles que la ficha, D70) y debajo, según el modo, la zona
  *    seleccionada y la lista de campos, o la ficha con la que se ve y los estilos del layout con vista previa en vivo.
  * Se guarda solo (poco después de cada cambio). Ctrl+Z deshace. Posiciones y tamaños en px enteros. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -18,6 +18,7 @@ import { normalize } from '@/domain/text';
 import { characters, db, layoutById, loaded, playerName } from '@/app/state';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
+import { PagerSeg, ZoomSeg, realScale, type Zoom } from '@/ui/viewer';
 import { Chip, Empty, IconButton, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { Toggle } from '@/ui/form';
 import { confirmDialog, done, errorText, toast } from '@/ui/feedback';
@@ -28,7 +29,6 @@ import { StyleEditor } from '@/features/styles/StyleEditor';
 import { LayoutCanvas, type Rect } from './LayoutCanvas';
 
 type L = WithId<Layout>;
-const ZOOMS = [['fit', 'Ajustar al ancho'], ['page', 'Página entera'], ['0.5', '50 %'], ['0.75', '75 %'], ['1', '100 %'], ['1.5', '150 %'], ['2', '200 %']] as const;
 const pageName = (p: LayoutPage, i: number) => p.name || `Página ${i + 1}`;
 
 export function LayoutEditor({ game, id, pageId }: { game: WithId<Game>; id: string; pageId?: string }) {
@@ -342,7 +342,7 @@ function PageEditor({ ctx, idx }: { ctx: Ctx; idx: number }) {
   const page = l.pages[idx]!;
   const [sel, setSel] = useState<string | null>(null);
   const [mode, setMode] = useState<'edit' | 'view'>('edit');
-  const [zoom, setZoom] = useState<string>('fit');
+  const [zoom, setZoom] = useState<Zoom>('fit');
   const [armed, setArmed] = useState<string | null>(null);
   const [styles, setStyles] = useState(false);
   const [boxRef, box] = useFillHeight<HTMLDivElement>();
@@ -350,9 +350,9 @@ function PageEditor({ ctx, idx }: { ctx: Ctx; idx: number }) {
 
   const zone = page.zones.find(z => z.id === sel) ?? null;
   const fitW = (stage.w - 4) / page.width;
-  const scale = zoom === 'fit' ? Math.min(2, Math.max(0.1, fitW))
-    : zoom === 'page' ? Math.min(2, Math.max(0.1, Math.min(fitW, (stage.h - 4) / page.height)))
-    : Number(zoom);
+  // zoom como en la ficha: 100 % = tamaño real del papel (D70)
+  const real = realScale(paperOf(l), page);
+  const scale = zoom === 'fit' ? Math.min(3 * real, Math.max(0.05, fitW)) : zoom * real;
 
   const setPage = (fn: (p: LayoutPage) => LayoutPage, gesture?: 'start' | 'move') => setPageAt(idx, fn, gesture);
   const setZone = (zid: string, fn: (z: Zone) => Zone) => setPage(p => ({ ...p, zones: p.zones.map(z => (z.id === zid ? fn(z) : z)) }));
@@ -427,36 +427,21 @@ function PageEditor({ ctx, idx }: { ctx: Ctx; idx: number }) {
 
       <aside class="ly-panel" aria-label="Panel del editor" onKeyDown={e => { if (e.key === 'Escape') { setSel(null); setArmed(null); } }}>
         <div class="ly-panel-fixed">
-          <div class="row">
-            <a class="btn btn-sm btn-ghost" href={ctx.pageUrl()}><Icon name="back" size={16} />Volver a páginas</a>
+          <div class="row ly-tools">
+            <a class="icon-btn" href={ctx.pageUrl()} aria-label="Volver a páginas" title={`Volver a las páginas de «${l.name}»`}><Icon name="back" size={18} /></a>
+            <ZoomSeg small zoom={zoom} current={scale / real} onZoom={setZoom} />
             <span class="grow" />
             {ctx.undoRedo}
           </div>
-          <div class="ly-panel-title">
-            <span class="muted small">{l.name}</span>
-          </div>
-          <div class="row ly-pager" role="group" aria-label="Página">
-            <IconButton icon="left" label="Página anterior" disabled={idx === 0} onClick={() => go(idx - 1)} />
-            <select class="input input-sm grow" aria-label="Página que se edita" value={page.id}
-              onChange={e => go(l.pages.findIndex(p => p.id === (e.currentTarget as HTMLSelectElement).value))}>
-              {l.pages.map((p, i) => <option key={p.id} value={p.id}>{i + 1} de {l.pages.length} · {pageName(p, i)}</option>)}
-            </select>
-            <IconButton icon="right" label="Página siguiente" disabled={idx === l.pages.length - 1} onClick={() => go(idx + 1)} />
-          </div>
-          <div class="seg ly-modes" role="group" aria-label="Modo">
-            <button type="button" class={mode === 'edit' ? 'on' : ''} aria-pressed={mode === 'edit'} onClick={() => setModeTo('edit')}><Icon name="edit" size={16} />Editar zonas</button>
-            <button type="button" class={mode === 'view' ? 'on' : ''} aria-pressed={mode === 'view'} onClick={() => setModeTo('view')}><Icon name="eye" size={16} />Ver con datos</button>
-          </div>
-          <div class="row">
-            <select class="input input-sm ly-zoom" aria-label="Zoom" value={zoom} onChange={e => setZoom((e.currentTarget as HTMLSelectElement).value)}>
-              {ZOOMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-            </select>
-            <span class="grow" />
-            {mode === 'view' && (
-              <button type="button" class={`btn btn-sm ${styles ? 'btn-primary' : ''}`} aria-pressed={styles} onClick={() => setStyles(!styles)}>
-                <Icon name="type" size={16} />Estilos
-              </button>
-            )}
+          <div class="row ly-tools">
+            <PagerSeg small index={idx} total={l.pages.length} names={l.pages.map(pageName)} selectLabel="Página que se edita" onGo={go} />
+            <div class="seg seg-sm seg-icons" role="group" aria-label="Modo">
+              <button type="button" class={mode === 'edit' ? 'on' : ''} aria-pressed={mode === 'edit'} aria-label="Editar zonas" title="Editar zonas" onClick={() => setModeTo('edit')}><Icon name="edit" size={16} /></button>
+              <button type="button" class={mode === 'view' ? 'on' : ''} aria-pressed={mode === 'view'} aria-label="Ver con datos" title="Ver con los datos de una ficha" onClick={() => setModeTo('view')}><Icon name="eye" size={16} /></button>
+              {mode === 'view' && (
+                <button type="button" class={styles ? 'on' : ''} aria-pressed={styles} aria-label="Estilos" title="Estilos de texto del layout" onClick={() => setStyles(!styles)}><Icon name="type" size={16} /></button>
+              )}
+            </div>
           </div>
         </div>
 

@@ -39,14 +39,34 @@ export interface CharacterHistory {
   entries: HistoryEntry[];
 }
 
+export interface CharacterNote {
+  characterId: string;
+  name: string;
+  text: string;
+}
+
 /**
- * Historia de un personaje: las sesiones jugadas en las que estuvo (presente con esa ficha), agrupadas por partida.
- * Las partidas, por su primera sesión con él; dentro, de la más antigua a la más reciente.
+ * Apuntes por personaje de una sesión (D65), con texto, ordenados por nombre. `notes` es el mapa ficha → texto
+ * (los apuntes históricos de la sesión o las notas de master por personaje).
+ */
+export function characterNotesList(notes: Record<string, string> | undefined, nameOf: (characterId: string) => string | null): CharacterNote[] {
+  return Object.entries(notes ?? {})
+    .filter(([, t]) => t.trim() !== '')
+    .map(([characterId, text]) => ({ characterId, name: nameOf(characterId) ?? 'Personaje', text }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
+/**
+ * Historia de un personaje: las sesiones jugadas en las que estuvo (presente con esa ficha) o que tienen un
+ * apunte histórico suyo, agrupadas por partida. Las partidas, por su primera sesión con él; dentro, de la más
+ * antigua a la más reciente.
  */
 export function characterHistory(sessions: WithId<Session>[], characterId: string): CharacterHistory[] {
   const nums = numberSessions(sessions);
   const played = sessions
-    .filter(s => s.status === 'played' && Object.values(s.attendance ?? {}).some(a => a.present && a.characterId === characterId))
+    .filter(s => s.status === 'played' && (
+      Object.values(s.attendance ?? {}).some(a => a.present && a.characterId === characterId)
+      || !!s.characterLog?.[characterId]?.trim()))
     .sort(bySessionDate);
   const groups = new Map<string, HistoryEntry[]>();
   for (const s of played) {

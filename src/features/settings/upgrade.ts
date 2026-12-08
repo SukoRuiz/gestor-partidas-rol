@@ -5,7 +5,9 @@
 import { effect } from '@preact/signals';
 import { upgradeData, type BackupData, type Doc } from '@/domain/backup';
 import type { BatchOp, CollectionName } from '@/data';
-import { adventures, db, hasMasterData, isStaff, layouts, loaded, sessions } from '@/app/state';
+import { adminMasterData, adventures, campaigns, db, hasMasterData, isStaff, layouts, loaded, role, sessions, sessionsOf, users } from '@/app/state';
+import { attendedIdsOf, missingMembers } from '@/domain/campaigns';
+import { saveMembers } from '@/features/campaigns/ops';
 import { layoutNeedsRounding, roundLayoutPages } from '@/domain/layouts';
 import { toast } from '@/ui/feedback';
 
@@ -88,4 +90,67 @@ async function upgrade(): Promise<number> {
   for (const p of pnotes) ops.push({ op: 'update', col: 'playerNotes', id: p.id, data: { contact: undefined } });
   for (let i = 0; i < ops.length; i += 400) await db().batch(ops.slice(i, i + 400));
   return moved;
+}
+
+/* ---------- fase 11 (D64, D66, D68) ---------- */
+
+let fase11Done = false;
+/**
+ * Lo hace el primer admin o master que entra:
+ *  - aventuras sin duración ni origen (D64) y fuera la lista de opciones de Ajustes;
+ *  - partidas con todos los que han jugado alguna sesión como jugadores, y con `attendedIds` al día (D68).
+ */
+export function startFase11Upgrade(): () => void {
+  return effect(() => {
+    if (fase11Done || !isStaff.value || !['adventures', 'campaigns', 'sessions'].every(k => loaded.value[k])) return;
+    fase11Done = true;
+    upgradeFase11()
+      .then(n => { if (n) toast(`Datos puestos al día: ${n === 1 ? 'una partida o aventura' : `${n} partidas y aventuras`} (jugadores de sesión, campañas)`); })
+      .catch(e => { fase11Done = false; console.error('No se han podido poner al día los datos (fase 11)', e); });
+  });
+}
+
+async function upgradeFase11(): Promise<number> {
+  const ops: BatchOp[] = [];
+  let n = 0;
+  for (const a of adventures.value) {
+    const d = raw(a);
+    if (!('duration' in d) && !('origin' in d)) continue;
+    ops.push({ op: 'update', col: 'adventures', id: a.id, data: { duration: undefined, origin: undefined } as never });
+    n++;
+  }
+  if (ops.length) await db().batch(ops);
+  if ((await db().repos.config.get('lists'))) await db().batch([{ op: 'delete', col: 'config', id: 'lists' }]);
+  for (const c of campaigns.value) {
+    const ss = sessionsOf(c.id);
+    const missing = missingMembers(c, ss);
+    const attended = attendedIdsOf(ss);
+    if (missing.length) await saveMembers(c, [...c.members, ...missing]);
+    if (missing.length || attended.join() !== (c.attendedIds ?? []).join()) {
+      await db().repos.campaigns.update(c.id, { attendedIds: attended });
+      n++;
+    }
+  }
+  return n;
+}
+
+let privacyDone = false;
+/**
+ * El acceso de los admin a los datos de master pasa de cada usuario a Ajustes (D66): si algún admin lo
+ * tenía, se activa para todos los admin y se quita el campo antiguo. Solo lo puede hacer un master.
+ */
+export function startPrivacyUpgrade(): () => void {
+  return effect(() => {
+    if (privacyDone || role.value !== 'master' || !loaded.value.users || !loaded.value.privacy) return;
+    const old = users.value.filter(u => 'masterDataAccess' in raw(u));
+    privacyDone = true;
+    if (!old.length) return;
+    const on = old.some(u => u.masterDataAccess === true);
+    db().batch([
+      ...(on && !adminMasterData.value ? [{ op: 'set' as const, col: 'config' as const, id: 'privacy', data: { adminMasterData: true } }] : []),
+      ...old.map(u => ({ op: 'update' as const, col: 'users' as const, id: u.id, data: { masterDataAccess: undefined } })),
+    ])
+      .then(() => { if (on) toast('El permiso de los admin para ver los datos de master está ahora en Ajustes'); })
+      .catch(e => { privacyDone = false; console.error('No se ha podido pasar el permiso de los admin a Ajustes', e); });
+  });
 }

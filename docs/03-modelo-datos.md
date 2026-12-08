@@ -82,21 +82,32 @@ Al imprimir o exportar, cada página ocupa su papel (`paper`, en su orientación
 |---|---|
 | `gameId` | |
 | `name` | |
-| `duration` | Id de `config/lists.adventureDurations` (one-shot, corta, campaña, sandbox…) |
-| `origin` | Id de `config/lists.adventureOrigins` (publicada, homebrew…) |
 | `source` | Libro, editorial, autor o enlace (texto libre) |
 | `plannedHours` | Número opcional: horas de juego previstas para terminarla. Con ellas se mide el avance de **todas** sus partidas |
 | `description` | |
+| `sagaId`, `arcId`, `order` | Opcionales: la campaña a la que pertenece (sin ella, **aventura independiente**), su arco dentro de la campaña (si la campaña usa arcos) y su número de orden dentro del arco o de la campaña (D64) |
+
+Ya no tiene duración ni origen (D64): las copias antiguas y los datos que los tenían se limpian solos.
+
+## Campaña · `sagas/{id}` (D64)
+
+| Campo | Notas |
+|---|---|
+| `gameId`, `name`, `description`, `source` | |
+| `plannedHours` | Total estimado de toda la campaña; la app avisa si no coincide con la suma de las horas previstas de sus aventuras |
+| `hasArcs` | Si agrupa sus aventuras en arcos narrativos |
+| `arcs` | `[{ id, name, description }]` en orden. Los arcos solo existen dentro de su campaña |
+
+El avance de cada grupo en la campaña se calcula con sus partidas y sesiones (`domain/sagas.ts › sagaProgress`).
 
 ## Notas y enlaces de la aventura · `adventureNotes/{adventureId}` (privado de master, D58)
 
 `{ notes, links: [{ url, description }] }`. Los enlaces, solo `http`/`https` (`domain/privacy.ts › cleanUrl`).
 
-## Listas editables · `config/lists`
+## Ajustes · `config/privacy` (D66)
 
-`{ adventureDurations: [{id, label}], adventureOrigins: [{id, label}] }`.
-Valores de inicio: one-shot, aventura corta, campaña, sandbox / publicada, homebrew.
-Una opción en uso no se borra, se puede renombrar.
+`{ adminMasterData }`: si los admin ven los datos privados de master. Lo activa un master; un admin solo lo desactiva.
+(Las antiguas listas `config/lists` de duración y origen se han quitado, D64.)
 
 ## Jugador · `players/{id}`, `playerContacts/{id}` y `playerNotes/{id}`
 
@@ -139,6 +150,7 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `masterId` | Jugador que dirige (se elige en cada partida, entre los marcados como master) |
 | `members` | `[{ playerId, characterId?, characterName? }]`: jugadores (del grupo o de fuera) y su personaje (del mismo juego). `characterName` es una copia del nombre del personaje para que los demás jugadores lo vean sin leer su ficha (D54) |
 | `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
+| `attendedIds` | Jugadores presentes en alguna sesión jugada (la mantiene la app; las reglas lo usan para saber quién puede valorar, D67/D68). Todos están en `members`: quien ha jugado no se puede quitar de la partida |
 | `layoutId` | Opcional: layout de fichas (del mismo juego). Sin él, el del juego |
 | `status` | `active` · `paused` · `finished` |
 | `description` | Texto libre. La partida **no guarda fechas**: empieza con su primera sesión jugada y, si está terminada, acaba con la última (D50) |
@@ -161,9 +173,22 @@ si no está en ninguna, el layout por defecto del juego.
 | `breakMinutes`, `realHours` | Números opcionales: pausas a restar; o la duración real directa si no se apuntaron las horas |
 | `attendance` | `{ [playerId]: { present, characterId? } }`: los convocados; `present: false` es una ausencia |
 | `summary` | Resumen de lo que pasó: lo ven los jugadores de la partida |
+| `characterLog` | Opcional: `{ [characterId]: texto }`, **apunte histórico** de cada personaje (D65): lo ven los jugadores de la partida; sale en la historia de la partida y en la de esa ficha |
 | `photos` | Opcional: ids de `sessionImages`, en orden (máximo 10, D62) |
 
-Las notas de master de la sesión van en `sessionNotes/{sessionId}` (`{ notes }`, **privado de master**, D58).
+Las notas de master de la sesión van en `sessionNotes/{sessionId}` (`{ notes, characters? }`, **privado de master**, D58): `characters` son las **notas de master por personaje** (`{ [characterId]: texto }`, D65).
+
+En la asistencia solo hay jugadores de la partida (D68): añadir a alguien desde la sesión lo mete también en la partida.
+
+## Valoración · `ratings`, `ratingTotals`, `ratingComments` (D67)
+
+| Documento | Contenido | Quién lo lee |
+|---|---|---|
+| `ratings/{partida}__{jugador}` | `{ campaignId, playerId, score, dismissed }`: nota del 1 al 10 (0 = sin nota) y si la dejó «para otro momento» | Solo ese jugador (anónima) |
+| `ratingTotals/{partida}` | `{ sum, count }`: suma y número de notas. El jugador la pone al día en el mismo lote que su nota, sumando y restando (sin leerla); las reglas comprueban que cuadra | Quien ve los datos de master |
+| `ratingComments/{partida}__{jugador}` | `{ campaignId, playerId, comment, read }`: comentario para el master, con nombre; vuelve a «sin leer» cuando el jugador lo cambia | El jugador y quien ve los datos de master |
+
+Las notas (`ratings`) no van en las copias de seguridad: nadie más que el jugador las puede leer.
 
 Cada foto es un documento `sessionImages/{id}`: `{ sessionId, campaignId, image, width, height }` (JPEG comprimido,
 como mucho 1600 px de lado y unos 400 KB, para no pasar de 1 MB por documento). Se borran con la sesión o la partida.
@@ -177,7 +202,7 @@ La **historia** de una partida o de un personaje no se guarda: se calcula con la
 | `role` | `admin` · `master` · `player` |
 | `playerId` | Jugador asociado (obligatorio para el rol jugador) |
 | `active` | Quitar el acceso sin borrar |
-| `masterDataAccess` | Solo admins: puede ver los datos privados de master. Lo da o quita un master; el admin solo se lo puede quitar (D58) |
+| `masterDataAccess` | Antiguo (D58): ya no se usa. El permiso está en `config/privacy` (D66) y este campo se quita solo cuando entra un master |
 
 Ver [04-roles-permisos.md](04-roles-permisos.md).
 

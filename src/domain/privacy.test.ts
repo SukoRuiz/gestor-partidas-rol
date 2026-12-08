@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanLinks, cleanUrl, linkTitle, splitContact } from './privacy';
-import { assignableRoles, canManageUser, canSeeMasterData, canToggleMasterAccess } from './roles';
+import { assignableRoles, canManageUser, canSeeMasterData, canTogglePrivacy } from './roles';
 
 describe('contacto y enlaces', () => {
   it('separa un contacto antiguo en correo y teléfono', () => {
@@ -31,12 +31,12 @@ describe('contacto y enlaces', () => {
 });
 
 describe('roles (D58)', () => {
-  it('datos privados de master: masters, y admins con acceso dado por un master', () => {
-    expect(canSeeMasterData({ role: 'master', active: true })).toBe(true);
-    expect(canSeeMasterData({ role: 'admin', active: true })).toBe(false);
-    expect(canSeeMasterData({ role: 'admin', active: true, masterDataAccess: true })).toBe(true);
-    expect(canSeeMasterData({ role: 'player', active: true, masterDataAccess: true })).toBe(false);
-    expect(canSeeMasterData({ role: 'master', active: false })).toBe(false);
+  it('datos privados de master: masters, y el admin si un master lo permite en Ajustes (D66)', () => {
+    expect(canSeeMasterData({ role: 'master', active: true }, false)).toBe(true);
+    expect(canSeeMasterData({ role: 'admin', active: true }, false)).toBe(false);
+    expect(canSeeMasterData({ role: 'admin', active: true }, true)).toBe(true);
+    expect(canSeeMasterData({ role: 'player', active: true }, true)).toBe(false);
+    expect(canSeeMasterData({ role: 'master', active: false }, true)).toBe(false);
   });
 
   it('el master gestiona masters y jugadores, no a los admin ni a sí mismo', () => {
@@ -52,9 +52,10 @@ describe('roles (D58)', () => {
   });
 
   it('el acceso del admin a los datos de master lo da un master; el admin solo lo quita', () => {
-    expect(canToggleMasterAccess('master', { role: 'admin' })).toBe(true);
-    expect(canToggleMasterAccess('admin', { role: 'admin' })).toBe(false);
-    expect(canToggleMasterAccess('admin', { role: 'admin', masterDataAccess: true })).toBe(true);
-    expect(canToggleMasterAccess('master', { role: 'player' })).toBe(false);
+    expect(canTogglePrivacy('master', false)).toBe(true);
+    expect(canTogglePrivacy('master', true)).toBe(true);
+    expect(canTogglePrivacy('admin', false)).toBe(false);
+    expect(canTogglePrivacy('admin', true)).toBe(true);
+    expect(canTogglePrivacy('player', true)).toBe(false);
   });
 });

@@ -21,8 +21,8 @@ export interface AppUser extends Meta {
   /** Jugador asociado (obligatorio para el rol jugador; opcional para el resto). */
   playerId?: string;
   /**
-   * Solo admins: puede ver los datos privados de los masters (notas, enlaces de aventuras). Lo activa o
-   * quita un master; el admin solo puede quitárselo (D58).
+   * Obsoleto (D66): el acceso del admin a los datos de master está ahora en Ajustes (config/privacy).
+   * Solo se lee para pasarlo allí la primera vez y quitarlo.
    */
   masterDataAccess?: boolean;
 }
@@ -215,19 +215,49 @@ export interface Group extends Meta {
 
 /* ---------- aventuras, partidas y sesiones ---------- */
 
-/** adventures/{id}: una aventura de un juego. */
+/**
+ * adventures/{id}: una aventura de un juego, la unidad que se juega (cada partida es un grupo jugando una
+ * aventura). Puede ser independiente o formar parte de una campaña (D64).
+ */
 export interface Adventure extends Meta {
   gameId: string;
   name: string;
-  /** Id de config/lists.adventureDurations. */
-  duration: string;
-  /** Id de config/lists.adventureOrigins. */
-  origin: string;
   /** Libro, editorial, autor o enlace. */
   source: string;
   /** Horas de juego previstas para terminarla (con ellas se mide el avance de sus partidas). */
   plannedHours?: number;
   description: string;
+  /** Campaña a la que pertenece (sagas/{id}); vacío = aventura independiente. */
+  sagaId?: string;
+  /** Arco narrativo dentro de la campaña (solo si la campaña tiene arcos). */
+  arcId?: string;
+  /** Orden dentro de la campaña (de menor a mayor; en las campañas con arcos, dentro de su arco). */
+  order?: number;
+}
+
+/** Arco narrativo: agrupa aventuras de una campaña con una misma línea argumental. */
+export interface Arc {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/**
+ * sagas/{id}: una campaña (en el código «saga», porque `campaigns` son las partidas). Agrupa aventuras de
+ * un juego que comparten universo, personajes o línea argumental; con arcos narrativos o sin ellos (D64).
+ */
+export interface Saga extends Meta {
+  gameId: string;
+  name: string;
+  description: string;
+  /** Libro, editorial, autor o enlace. */
+  source: string;
+  /** Total de horas estimado por el master. */
+  plannedHours?: number;
+  /** Las aventuras se agrupan en arcos narrativos. */
+  hasArcs: boolean;
+  /** Arcos, en orden. */
+  arcs: Arc[];
 }
 
 /** Enlace a un documento de preparación (Google Docs, web donde se prepara la partida…). */
@@ -266,6 +296,11 @@ export interface Campaign extends Meta {
   members: CampaignMember[];
   /** Copia de los playerId de members (permisos y consultas; la mantiene la app). */
   memberIds: string[];
+  /**
+   * Jugadores que han venido (presentes) a alguna sesión jugada. Copia que mantiene la app: con ella las
+   * reglas saben quién puede valorar la partida (D68).
+   */
+  attendedIds?: string[];
   /** Layout de las fichas; vacío = el del juego por defecto. */
   layoutId?: string;
   status: CampaignStatus;
@@ -303,6 +338,11 @@ export interface Session extends Meta {
   summary: string;
   /** Fotos de la sesión, en orden: ids de sessionImages (máximo MAX_SESSION_PHOTOS). */
   photos?: string[];
+  /**
+   * Apuntes históricos por personaje ({ ficha: texto }): lo que le pasó a ese personaje en la sesión.
+   * Los ven los jugadores de la partida; salen en la historia de la partida y en la de esa ficha (D65).
+   */
+  characterLog?: Record<string, string>;
 }
 
 /** sessionImages/{id}: una foto de una sesión (JPEG comprimido), aparte por tamaño. La ven quienes ven la sesión. */
@@ -317,18 +357,44 @@ export interface SessionImage extends Meta {
 /** sessionNotes/{sessionId}: notas de master de la sesión (datos privados de master, D58). */
 export interface SessionNotes extends Meta {
   notes: string;
+  /** Notas de master por personaje ({ ficha: texto }), D65. */
+  characters?: Record<string, string>;
 }
 
-/* ---------- listas editables ---------- */
+/* ---------- valoración de las partidas (D67) ---------- */
 
-export interface ListOption {
-  id: string;
-  label: string;
+/**
+ * ratings/{partida}__{jugador}: la nota que pone un jugador a una partida terminada. Solo la lee el propio
+ * jugador (las notas son anónimas): el master ve la suma y el número de votos en ratingTotals.
+ * `score` 0 = sin nota (p. ej. «Votar en otro momento»). Reservado para el futuro: respuestas de una encuesta.
+ */
+export interface Rating extends Meta {
+  campaignId: string;
+  playerId: string;
+  /** 1–10; 0 = todavía sin nota. */
+  score: number;
+  /** «Votar en otro momento»: deja de salir en las pendientes del inicio. */
+  dismissed: boolean;
 }
 
-/** config/lists */
-export interface ListsConfig extends Meta {
-  adventureDurations: ListOption[];
-  adventureOrigins: ListOption[];
+/** ratingTotals/{partida}: suma y número de notas (las reglas comprueban que cuadran con cada voto). */
+export interface RatingTotals extends Meta {
+  sum: number;
+  count: number;
 }
-export type ListName = 'adventureDurations' | 'adventureOrigins';
+
+/** ratingComments/{partida}__{jugador}: comentario de un jugador para el master (con su nombre). */
+export interface RatingComment extends Meta {
+  campaignId: string;
+  playerId: string;
+  comment: string;
+  /** El master ya lo ha leído (vuelve a false si el jugador lo cambia). */
+  read: boolean;
+}
+
+/* ---------- ajustes ---------- */
+
+/** config/privacy: el admin puede ver los datos privados de master (lo activa un master; D66). */
+export interface PrivacyConfig extends Meta {
+  adminMasterData: boolean;
+}

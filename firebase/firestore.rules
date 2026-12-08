@@ -43,11 +43,13 @@ service cloud.firestore {
         && characterDoc(id).playerId == myPlayerId();
     }
 
-    // ---------- datos privados de master (D58) ----------
-    // Los masters; un admin, solo si un master le ha dado acceso (masterDataAccess en su usuario).
+    // ---------- datos privados de master (D58, D66) ----------
+    // Los masters; el admin, solo si un master lo ha permitido en Ajustes (config/privacy.adminMasterData).
     function isMaster() { return isActive() && me().role == 'master'; }
+    function privacyDoc() { return /databases/$(database)/documents/config/privacy; }
+    function adminAllowed() { return exists(privacyDoc()) && get(privacyDoc()).data.get('adminMasterData', false) == true; }
     function seesMasterData() {
-      return isMaster() || (isAdmin() && me().get('masterDataAccess', false) == true);
+      return isMaster() || (isAdmin() && adminAllowed());
     }
 
     // ---------- usuarios ----------
@@ -128,6 +130,77 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------- valoración de las partidas (D67) ----------
+    // Vota quien ha venido a alguna sesión jugada (campaigns.attendedIds), con la partida terminada.
+    // - ratings/{partida}__{jugador}: la nota (0 = sin nota). Solo la lee el propio jugador: es anónima.
+    // - ratingTotals/{partida}: suma y número de notas. Las ven quienes ven los datos de master. El jugador
+    //   las cambia en el mismo lote que su nota, y aquí se comprueba que cuadran (suma − antes + después).
+    // - ratingComments/{partida}__{jugador}: el comentario, con nombre. Lo leen el jugador y el master; al
+    //   cambiarlo el jugador queda «sin leer».
+    function campaignOf(cid) { return get(/databases/$(database)/documents/campaigns/$(cid)).data; }
+    function canRate(cid) {
+      return isPlayer()
+        && exists(/databases/$(database)/documents/campaigns/$(cid))
+        && campaignOf(cid).status == 'finished'
+        && myPlayerId() in campaignOf(cid).get('attendedIds', []);
+    }
+    function totalsPath(cid) { return /databases/$(database)/documents/ratingTotals/$(cid); }
+    function ratingPath(cid) { return /databases/$(database)/documents/ratings/$(cid + '__' + myPlayerId()); }
+    function counted(s) { return s > 0 ? 1 : 0; }
+    function sumBefore(cid) { return exists(totalsPath(cid)) ? get(totalsPath(cid)).data.sum : 0; }
+    function countBefore(cid) { return exists(totalsPath(cid)) ? get(totalsPath(cid)).data.count : 0; }
+    function sumAfter(cid) { return existsAfter(totalsPath(cid)) ? getAfter(totalsPath(cid)).data.sum : 0; }
+    function countAfter(cid) { return existsAfter(totalsPath(cid)) ? getAfter(totalsPath(cid)).data.count : 0; }
+    function scoreBefore(cid) { return exists(ratingPath(cid)) ? get(ratingPath(cid)).data.score : 0; }
+    function scoreAfter(cid) { return existsAfter(ratingPath(cid)) ? getAfter(ratingPath(cid)).data.score : 0; }
+    // la suma y el número de notas, tras el lote, cuadran con el cambio de la nota de este jugador
+    function totalsMatch(cid) {
+      return sumAfter(cid) == sumBefore(cid) - scoreBefore(cid) + scoreAfter(cid)
+        && countAfter(cid) == countBefore(cid) - counted(scoreBefore(cid)) + counted(scoreAfter(cid));
+    }
+    function metaKeys() { return ['createdAt', 'updatedAt', 'updatedBy']; }
+
+    match /ratings/{id} {
+      allow read: if isPlayer() && resource.data.playerId == myPlayerId();
+      allow create, update: if isPlayer()
+        && request.resource.data.keys().hasOnly(['campaignId', 'playerId', 'score', 'dismissed'].concat(metaKeys()))
+        && request.resource.data.playerId == myPlayerId()
+        && id == request.resource.data.campaignId + '__' + myPlayerId()
+        && (resource == null || resource.data.campaignId == request.resource.data.campaignId)
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0 && request.resource.data.score <= 10
+        && request.resource.data.dismissed is bool
+        && canRate(request.resource.data.campaignId)
+        && totalsMatch(request.resource.data.campaignId);
+      // al borrar la partida (borrar no deja ver la nota)
+      allow delete: if isStaff();
+    }
+    match /ratingTotals/{cid} {
+      allow read: if seesMasterData();
+      // el jugador, junto con su nota (en el mismo lote) y cuadrando con ella
+      allow create, update: if (isPlayer()
+          && request.resource.data.keys().hasOnly(['sum', 'count'].concat(metaKeys()))
+          && request.resource.data.sum is int && request.resource.data.count is int
+          && canRate(cid)
+          && existsAfter(ratingPath(cid))
+          && totalsMatch(cid))
+        // restaurar una copia de seguridad
+        || seesMasterData();
+      allow delete: if isStaff();
+    }
+    match /ratingComments/{id} {
+      allow read: if seesMasterData() || (isPlayer() && resource.data.playerId == myPlayerId());
+      allow create, update: if seesMasterData() || (isPlayer()
+        && request.resource.data.keys().hasOnly(['campaignId', 'playerId', 'comment', 'read'].concat(metaKeys()))
+        && request.resource.data.playerId == myPlayerId()
+        && id == request.resource.data.campaignId + '__' + myPlayerId()
+        && (resource == null || resource.data.campaignId == request.resource.data.campaignId)
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 4000
+        && request.resource.data.read == false
+        && canRate(request.resource.data.campaignId));
+      allow delete: if isStaff();
+    }
+
     // ---------- jugadores ----------
     match /players/{id} {
       allow read: if isActive();
@@ -162,6 +235,10 @@ service cloud.firestore {
       allow read: if isActive();
       allow write: if isStaff();
     }
+    match /sagas/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
     match /adventures/{id} {
       allow read: if isActive();
       allow write: if isStaff();
@@ -174,9 +251,13 @@ service cloud.firestore {
       allow read: if isActive();
       allow write: if isStaff();
     }
+    // Ajustes. config/privacy (el admin ve los datos de master): lo activa o quita un master; el admin solo lo quita (D66)
     match /config/{id} {
       allow read: if isActive();
-      allow write: if isStaff();
+      allow create, update: if isStaff() && (id != 'privacy'
+        || isMaster()
+        || request.resource.data.get('adminMasterData', false) == false);
+      allow delete: if isStaff() && (id != 'privacy' || isMaster());
     }
   }
 }

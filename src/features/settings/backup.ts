@@ -2,18 +2,20 @@
  * Se hace con la sesión del admin o de un master: las reglas de la base de datos lo permiten. Los datos
  * privados de master solo entran si quien la hace los puede ver (D58); si no, se dejan como están. */
 import {
-  IMAGE_COLLECTIONS, KEEP_ALWAYS, backupFileName, cleanupTargets, makeBackup, matchPlayers, missingOptions, remapPlayers, withoutId,
+  IMAGE_COLLECTIONS, KEEP_ALWAYS, backupFileName, cleanupTargets, makeBackup, matchPlayers, remapPlayers, withoutId,
   type Backup, type BackupData, type Doc,
 } from '@/domain/backup';
-import { DEFAULT_LISTS } from '@/domain/lists';
-import type { ListsConfig } from '@/domain/types';
-import { COLLECTIONS, MASTER_COLLECTIONS, type BatchOp, type CollectionName } from '@/data/types';
-import { db, hasMasterData, lists, players, role } from '@/app/state';
+import { COLLECTIONS, MASTER_COLLECTIONS, PLAYER_ONLY_COLLECTIONS, type BatchOp, type CollectionName } from '@/data/types';
+import { db, hasMasterData, players, role } from '@/app/state';
 import { PAGE_IMAGE, PORTRAIT_IMAGE, SESSION_PHOTO, compressImage, type CompressOptions } from '@/lib/images';
 import { download } from '@/lib/files';
 
-/** Colecciones que puede leer y escribir quien hace la copia (sin los datos de master si no los ve). */
-export const reachable = (): CollectionName[] => COLLECTIONS.filter(c => hasMasterData.value || !MASTER_COLLECTIONS.includes(c));
+/**
+ * Colecciones que puede leer y escribir quien hace la copia: sin los datos de master si no los ve, y nunca
+ * las notas de las valoraciones (son anónimas: solo las lee cada jugador, D67).
+ */
+export const reachable = (): CollectionName[] =>
+  COLLECTIONS.filter(c => !PLAYER_ONLY_COLLECTIONS.includes(c) && (hasMasterData.value || !MASTER_COLLECTIONS.includes(c)));
 
 /** Lee todas las colecciones (o las indicadas). */
 export async function readAll(cols: CollectionName[] = reachable()): Promise<BackupData> {
@@ -39,7 +41,7 @@ async function shrink(dataUrl: unknown, o: CompressOptions): Promise<unknown> {
 }
 
 export interface ImportOptions {
-  /** Vaciar antes (todo menos usuarios, listas y los jugadores conservados). */
+  /** Vaciar antes (todo menos usuarios, ajustes y los jugadores conservados). */
   clean: boolean;
   /** Jugadores que se conservan al vaciar. */
   keep: string[];
@@ -112,6 +114,9 @@ export async function importBackup(b: Backup, o: ImportOptions, progress: (text:
         continue;
       } else if ((col === 'playerNotes' || col === 'playerContacts') && mergedIds.has(id) && (await r[col].get(id))) {
         continue;
+      } else if (col === 'config') {
+        // los ajustes (quién ve los datos de master) se deciden en la web, nunca desde una copia
+        continue;
       }
       const op: BatchOp = { op: 'set', col, id, data: d };
       (IMAGE_COLLECTIONS.includes(col) ? heavy : ops).push(op);
@@ -119,12 +124,7 @@ export async function importBackup(b: Backup, o: ImportOptions, progress: (text:
     }
   }
 
-  // 3. listas: las de la copia (si trae) y las opciones que usen sus aventuras
-  const base: ListsConfig = { ...DEFAULT_LISTS, ...lists.value, ...(data.config?.lists as Partial<ListsConfig> | undefined) };
-  const extra = missingOptions(base, data.adventures);
-  if (extra) ops.push({ op: 'set', col: 'config', id: 'lists', data: { adventureDurations: extra.adventureDurations, adventureOrigins: extra.adventureOrigins } });
-
-  // 4. escribir: primero lo ligero, en lotes; después las imágenes, de una en una y comprimidas
+  // 3. escribir: primero lo ligero, en lotes; después las imágenes, de una en una y comprimidas
   for (let i = 0; i < ops.length; i += 400) {
     progress(`Guardando datos… ${i} de ${ops.length}`);
     await db().batch(ops.slice(i, i + 400));

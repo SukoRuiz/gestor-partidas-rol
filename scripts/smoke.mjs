@@ -253,22 +253,11 @@ await check('usuarios: valida antes de dar acceso', async () => {
   }
 });
 
-await check('ajustes: añade, renombra y quita opciones', async () => {
+await check('ajustes: privacidad de los datos de master (el admin solo la puede quitar, D66)', async () => {
   await go('ajustes');
-  const list = page.locator('section.panel').first();
-  await list.getByLabel('Nueva opción').fill('Megacampaña');
-  await list.getByRole('button', { name: 'Añadir' }).click();
-  const row = list.locator('.item').nth(4);
-  const input = row.getByLabel('Nombre de la opción');
-  if (await input.inputValue() !== 'Megacampaña') throw new Error('no se ha añadido');
-  await input.fill('Megacampaña épica');
-  await input.press('Enter');
-  await page.waitForTimeout(150);
-  if (await list.locator('.item').nth(4).getByLabel('Nombre de la opción').inputValue() !== 'Megacampaña épica') throw new Error('no se ha renombrado');
-  await row.getByRole('button', { name: 'Quitar' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Quitar' }).click();
-  await page.waitForTimeout(150);
-  if (await list.locator('.item').count() !== 4) throw new Error('no se ha quitado');
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Datos de master' }) });
+  await panel.locator('label.toggle', { hasText: 'Sí' }).waitFor();
+  await expectText('Puedes quitarlo, pero solo un master lo puede volver a activar');
 });
 
 /* ---------- layouts y fichas (con el juego de prueba: campos Fuerza, Destreza y Habilidades) ---------- */
@@ -483,12 +472,44 @@ await check('aventuras: crea una aventura con un enlace y notas de master', asyn
   await d.getByRole('button', { name: 'Crear aventura' }).click();
   const card = page.locator('.card', { hasText: 'Aventura de prueba' });
   await card.waitFor();
-  await card.locator('.chip', { hasText: '1' }).waitFor({ timeout: 3000 });
   await card.click();
   await page.getByRole('dialog').getByRole('link', { name: 'Abrir Guion' }).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: 'Quitar el enlace Guion' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
-  await card.locator('.chip', { hasText: /^1$/ }).waitFor({ state: 'detached', timeout: 3000 });
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await card.click();
+  await page.getByRole('dialog').getByText('Aún no hay enlaces').or(page.getByRole('dialog').getByLabel('Dirección del enlace nuevo')).first().waitFor();
+  if (await page.getByRole('dialog').getByRole('link', { name: 'Abrir Guion' }).count()) throw new Error('no se ha quitado el enlace');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+});
+
+let sagaUrl = '';
+await check('aventuras: crea una campaña con arcos, horas y una aventura (D64)', async () => {
+  await page.locator('.rail').getByRole('link', { name: 'Aventuras', exact: true }).click();
+  await page.waitForURL(/#\/aventuras$/);
+  await page.getByRole('button', { name: 'Nueva campaña' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Nombre', { exact: true }).fill('Campaña de prueba');
+  await d.getByLabel('Juego').selectOption({ label: 'Juego de prueba' });
+  if (!(await d.locator('label.toggle', { hasText: 'Con arcos narrativos' }).locator('input').isChecked())) throw new Error('los arcos deberían venir marcados');
+  await d.getByRole('button', { name: 'Crear campaña' }).click();
+  await page.waitForURL(/#\/aventuras\/campana\/.+/);
+  sagaUrl = page.url();
+  await page.getByRole('heading', { name: 'Campaña de prueba' }).waitFor();
+  await fill('Horas estimadas de la campaña', '50');
+  await page.getByRole('button', { name: 'Nueva aventura', exact: true }).click();
+  const a = page.getByRole('dialog');
+  await a.getByLabel('Nombre', { exact: true }).fill('Capítulo de prueba');
+  await a.getByLabel('Horas previstas').fill('30');
+  await a.getByRole('button', { name: 'Crear aventura' }).click();
+  await a.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Capítulo de prueba', exact: true }).first().waitFor();
+  await expectText('No cuadra');
+  await fill('Horas estimadas de la campaña', '30');
+  await expectText('Las horas de las aventuras suman el total de la campaña');
+  await page.getByLabel('Nombre del arco nuevo').fill('Arco de prueba 2');
+  await page.getByRole('button', { name: 'Añadir arco' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('input[aria-label="Nombre del arco"]')].some(i => i.value === 'Arco de prueba 2'), null, { timeout: 3000 });
 });
 
 let campaignUrl = '';
@@ -511,23 +532,28 @@ await check('partidas: crea una partida con los jugadores del grupo', async () =
   await expectText('Un jugador no tiene ficha asignada');
 });
 
-await check('partidas: registra una sesión con su horario de juego', async () => {
+await check('partidas: registra una sesión en su pantalla (se guarda sola, D69)', async () => {
   await page.getByRole('button', { name: 'Nueva sesión' }).click();
-  const d = page.getByRole('dialog');
+  await page.waitForURL(/#\/partidas\/.+\/sesiones\/.+/);
+  const d = page.locator('main');
   await d.getByLabel('Título').fill('Primera sesión');
+  await d.getByLabel('Título').press('Enter');
   await d.getByLabel('Estado').selectOption({ label: 'Jugada' });
-  if (await d.getByText('Horario previsto').count()) throw new Error('la sesión aún tiene horario previsto');
   await d.getByLabel('Hora de inicio').fill('18:00');
   await d.getByLabel('Hora de fin').fill('21:30');
   await d.getByLabel('Pausas en minutos').fill('15');
+  await d.getByLabel('Pausas en minutos').press('Tab');
   await expectText('3 h 15 min');
-  await d.getByLabel(/Resumen: qué pasó/).fill('Los personajes llegan al pueblo.');
-  await d.getByLabel(/Notas de master/).fill('No han visto la pista.');
+  await d.getByLabel('Resumen de la sesión').fill('Los personajes llegan al pueblo.');
+  await d.getByLabel('Resumen de la sesión').press('Tab');
+  await d.getByLabel('Notas de master de la sesión').fill('No han visto la pista.');
+  await d.getByLabel('Notas de master de la sesión').press('Tab');
   // fotos: se añaden tres, se quita una y se mira una en el visor
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), d.getByRole('button', { name: 'Añadir fotos' }).click()]);
   await chooser.setFiles(await pngs(3));
   await d.getByText('3 de 10').waitFor();
   await d.getByRole('button', { name: 'Quitar la foto 2' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar', exact: true }).click(); // se borra al momento: pide confirmación
   await d.getByText('2 de 10').waitFor();
   await d.getByRole('button', { name: 'Foto 1 de la sesión: ampliar' }).click();
   await page.getByRole('dialog', { name: /Foto 1 de 2/ }).waitFor();
@@ -535,12 +561,13 @@ await check('partidas: registra una sesión con su horario de juego', async () =
   await page.getByRole('dialog', { name: /Foto 2 de 2/ }).waitFor();
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: /Foto 2 de 2/ }).waitFor({ state: 'detached' });
-  await d.getByRole('button', { name: 'Guardar' }).click();
+  await page.waitForTimeout(500);
+  await page.goto(campaignUrl);
   await page.locator('tr', { hasText: 'Primera sesión' }).getByText('3 h 15 min').waitFor();
   await page.locator('tr', { hasText: 'Primera sesión' }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll('[role=dialog] textarea')].some(t => t.value === 'No han visto la pista.'), null, { timeout: 3000 });
-  if (await page.getByRole('dialog').locator('.photo img').count() !== 2) throw new Error('no se han guardado las fotos');
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(t => t.value === 'No han visto la pista.'), null, { timeout: 3000 });
+  if (await page.locator('.photos-edit .photo img').count() !== 2) throw new Error('no se han guardado las fotos');
+  await page.goto(campaignUrl);
 });
 
 await check('partidas: pestaña Historia con resumen, fotos y notas de master', async () => {
@@ -569,6 +596,31 @@ await check('partidas: crea la ficha de un jugador y pone las horas previstas de
   await page.getByRole('link', { name: /Sesiones/ }).click();
   await expectText('de 40 h');
   await expectText('8 %'); // 3 h 15 min de 40 h
+});
+
+await check('sesiones: apuntes por personaje, histórico y de master (D65)', async () => {
+  await page.getByRole('link', { name: /Sesiones/ }).click();
+  await page.locator('tr', { hasText: 'Primera sesión' }).click();
+  await page.waitForURL(/\/sesiones\/.+/);
+  const d = page.locator('main');
+  await d.getByLabel('Personaje de Nuevo Prueba').selectOption({ index: 1 });
+  await d.getByLabel('Añadir un apunte de un personaje').selectOption({ index: 1 });
+  const log = d.getByLabel(/^Apunte histórico de /).first();
+  await log.fill('Pierde el mapa en el puerto.');
+  await log.press('Tab');
+  const secret = d.getByLabel(/^Nota de master de /).first();
+  await secret.fill('El mapa es falso.');
+  await secret.press('Tab');
+  await page.waitForTimeout(500);
+  await page.goto(campaignUrl);
+  await page.locator('.tabs').getByRole('link', { name: 'Historia', exact: true }).click();
+  const e = page.getByRole('article', { name: /Primera sesión/ });
+  await e.getByText('Pierde el mapa en el puerto.').waitFor();
+  await e.getByText('El mapa es falso.').waitFor();
+  // y en la historia de la ficha
+  await page.goto(partySheetUrl.replace(/\/partida\/.*$/, '/historia'));
+  await page.getByRole('article', { name: /Primera sesión/ }).getByText('Pierde el mapa en el puerto.').waitFor();
+  await page.goto(campaignUrl);
 });
 
 await check('partidas: PDF con las fichas de la partida (en «Jugadores y fichas»)', async () => {
@@ -658,24 +710,23 @@ await check('copia de seguridad: descarga e importación (sin vaciar)', async ()
   await dialog.getByRole('button', { name: 'Importar', exact: true }).click();
   await dialog.getByText('Hecho.').waitFor({ timeout: 10000 });
   await dialog.locator('.row.end').getByRole('button', { name: 'Cerrar' }).click();
-  // la opción que usa la aventura y faltaba se añade a la lista
-  await page.waitForFunction(() => [...document.querySelectorAll('input')].some(i => i.value === 'nueva-duracion'), null, { timeout: 3000 });
+  await go('aventuras');
+  await expectText('Aventura importada'); // de una copia antigua (con duración y origen, que ya no existen)
   await go('jugadores');
   await expectText('Importado Prueba');
 });
 
-await check('el admin se quita el acceso a los datos de master y deja de verlos', async () => {
-  await go('usuarios');
-  const row = page.locator('tr', { hasText: 'admin@demo.local' });
-  await row.locator('label.toggle', { hasText: 'Sí' }).click();
-  await expectText('Acceso quitado');
-  await row.locator('label.toggle', { hasText: 'No' }).waitFor();
-  if (!(await row.locator('label.toggle', { hasText: 'No' }).locator('input').isDisabled())) throw new Error('el admin se lo podría volver a dar');
+await check('el admin se quita el acceso a los datos de master (en Ajustes, D66) y deja de verlos', async () => {
+  await go('ajustes');
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Datos de master' }) });
+  await panel.locator('label.toggle', { hasText: 'Sí' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Quitar' }).click();
+  await expectText('Quitado');
+  await panel.locator('label.toggle', { hasText: 'No' }).waitFor();
+  if (!(await panel.locator('label.toggle', { hasText: 'No' }).locator('input').isDisabled())) throw new Error('el admin se lo podría volver a dar');
   await go('jugadores/demo-p2');
   await expectText('Un master te puede dar acceso');
   if (await page.getByText('Llega siempre tarde').count()) throw new Error('aún ve las notas');
-  await go('ajustes');
-  await expectText('No ves los datos privados de master');
 });
 
 await check('móvil: barra inferior y menú «Más»', async () => {
@@ -756,8 +807,37 @@ if (process.argv.includes('--player')) {
     if (await page.getByText('Notas de master').count()) throw new Error('ve las notas de master');
   });
 
+  await check('jugadora: ve una sesión en solo lectura con el apunte de su personaje', async () => {
+    await go('partidas/demo-cp1/sesiones/demo-s1');
+    await expectText('Llegan al pueblo costero.');
+    await expectText('Encuentra la llave del faro.');
+    if (await page.getByRole('button', { name: 'Borrar sesión' }).count()) throw new Error('puede borrar la sesión');
+    if (await page.locator('main textarea').count()) throw new Error('puede escribir en la sesión');
+  });
+
+  await check('jugadora: valora una partida terminada (D67)', async () => {
+    await go('');
+    const pend = page.locator('section', { has: page.getByRole('heading', { name: 'Partidas por valorar' }) });
+    await pend.getByText('Partida terminada').waitFor();
+    await pend.getByRole('link', { name: 'Valorar' }).click();
+    await page.waitForURL(/#\/partidas\/demo-cp3\/valoracion$/);
+    await page.getByRole('group', { name: 'Nota del 1 al 10' }).getByRole('button', { name: '8', exact: true }).click();
+    await expectText('Nota guardada');
+    await page.getByRole('group', { name: 'Nota del 1 al 10' }).getByRole('button', { name: '7', exact: true }).click(); // la cambia
+    await expectText('Tu nota: 7');
+    await page.getByLabel('Comentario para el master').fill('Me ha gustado mucho el final.');
+    await page.getByLabel('Comentario para el master').press('Tab');
+    await expectText('Comentario enviado al master');
+    await go('');
+    await page.getByRole('heading', { name: 'Hola, Marta' }).waitFor();
+    if (await page.getByRole('heading', { name: 'Partidas por valorar' }).count()) throw new Error('sigue pendiente');
+    // la partida activa no se puede valorar
+    await go('partidas/demo-cp1');
+    if (await page.locator('.tabs').getByRole('link', { name: 'Valoración' }).count()) throw new Error('puede valorar una partida sin terminar');
+  });
+
   await check('jugadora: no ve las secciones de admin y master', async () => {
-    for (const name of ['Juegos', 'Grupos', 'Jugadores', 'Usuarios', 'Ajustes']) {
+    for (const name of ['Juegos', 'Aventuras', 'Grupos', 'Jugadores', 'Usuarios', 'Ajustes']) {
       if (await page.locator('.rail').getByRole('link', { name, exact: true }).count()) throw new Error(`ve «${name}»`);
     }
   });
@@ -797,12 +877,26 @@ if (process.argv.includes('--master')) {
     if (roles.includes('Admin')) throw new Error('puede dar el rol de admin');
   });
 
-  await check('master: da al admin acceso a los datos de master', async () => {
-    const admin = page.locator('tr', { hasText: 'admin@demo.local' });
-    await admin.locator('label.toggle', { hasText: 'No' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Dar acceso' }).click();
-    await expectText('Acceso dado');
-    await admin.locator('label.toggle', { hasText: 'Sí' }).waitFor();
+  await check('master: deja al admin ver los datos de master (en Ajustes, D66)', async () => {
+    await go('ajustes');
+    const panel = page.locator('section', { has: page.getByRole('heading', { name: 'Datos de master' }) });
+    await panel.locator('label.toggle', { hasText: 'No' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Permitir' }).click();
+    await expectText('Permitido');
+    await panel.locator('label.toggle', { hasText: 'Sí' }).waitFor();
+  });
+
+  await check('master: ve la media de la partida y el comentario sin leer (D67)', async () => {
+    await go('');
+    const box = page.locator('section', { has: page.getByRole('heading', { name: 'Comentarios sin leer' }) });
+    await box.getByRole('link', { name: /Partida terminada/ }).click();
+    await page.waitForURL(/#\/partidas\/demo-cp3\/valoracion$/);
+    await page.locator('.kpi', { hasText: 'Nota media' }).getByText('7', { exact: true }).waitFor();
+    await page.locator('.kpi', { hasText: 'Votos' }).getByText('1', { exact: false }).first().waitFor();
+    const note = page.locator('article', { hasText: 'Me ha gustado mucho el final.' });
+    await note.getByText('Marta Ejemplo').waitFor();
+    await note.getByRole('button', { name: 'Marcar como leído' }).click();
+    await note.getByText('Nuevo').waitFor({ state: 'detached' });
   });
 
   await check('master: ve las notas de master y el contacto que cambió la jugadora', async () => {

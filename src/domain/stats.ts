@@ -7,6 +7,8 @@ import { addDays, dayDiff, today } from './time';
 /** Qué se mira. Vacío = todo. `year` ("2026") limita las sesiones, no las partidas. */
 export interface StatsScope {
   gameId?: string;
+  /** Campaña (las partidas de sus aventuras). */
+  sagaId?: string;
   adventureId?: string;
   groupId?: string;
   masterId?: string;
@@ -15,7 +17,7 @@ export interface StatsScope {
   year?: string;
 }
 
-export const SCOPE_KEYS = ['gameId', 'adventureId', 'groupId', 'masterId', 'campaignId', 'playerId', 'year'] as const;
+export const SCOPE_KEYS = ['gameId', 'sagaId', 'adventureId', 'groupId', 'masterId', 'campaignId', 'playerId', 'year'] as const;
 export const isEmptyScope = (s: StatsScope) => SCOPE_KEYS.every(k => !s[k]);
 
 /** El jugador figura en la sesión: convocado (asistencia) o como master de su partida. */
@@ -29,12 +31,14 @@ const withPlayer = (s: Session, pid: string, c: Pick<Campaign, 'masterId'> | und
  *  - Sesiones: las de esas partidas (del año, si lo hay; con jugador, aquellas en las que figura).
  */
 export function applyScope<C extends WithId<Campaign>, S extends WithId<Session>>(
-  scope: StatsScope, campaigns: C[], sessions: S[],
+  scope: StatsScope, campaigns: C[], sessions: S[], adventures: WithId<Pick<Adventure, 'sagaId'>>[] = [],
 ): { campaigns: C[]; sessions: S[] } {
   const pid = scope.playerId;
   const byId = new Map(campaigns.map(c => [c.id, c]));
+  const sagaOf = new Map(adventures.map(a => [a.id, a.sagaId ?? '']));
   let cs = campaigns.filter(c =>
     (!scope.gameId || c.gameId === scope.gameId)
+    && (!scope.sagaId || sagaOf.get(c.adventureId) === scope.sagaId)
     && (!scope.adventureId || c.adventureId === scope.adventureId)
     && (!scope.groupId || c.groupId === scope.groupId)
     && (!scope.masterId || c.masterId === scope.masterId)

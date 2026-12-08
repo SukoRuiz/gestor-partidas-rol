@@ -1,10 +1,10 @@
 /* Usuarios (admin y master): quién puede entrar, con qué rol y a qué jugador corresponde.
- * El master gestiona masters y jugadores; a los admin solo les da o quita el acceso a los datos de master (D58). */
+ * El master gestiona masters y jugadores; a los admin no los puede cambiar. Lo que ve un admin de los datos de master se decide en Ajustes (D66). */
 import { useState } from 'preact/hooks';
 import { authUser, db, isStaff, loaded, players, role as myRole, users } from '@/app/state';
 import { href } from '@/app/router';
 import type { AppUser, Role, WithId } from '@/domain/types';
-import { ROLE_HELP, ROLE_LABEL, ROLES, assignableRoles, canManageUser, canToggleMasterAccess } from '@/domain/roles';
+import { ROLE_HELP, ROLE_LABEL, ROLES, assignableRoles, canManageUser } from '@/domain/roles';
 import { isValidEmail, normalizeEmail } from '@/domain/text';
 import { Icon } from '@/ui/Icon';
 import { Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
@@ -25,7 +25,6 @@ const myEmail = () => authUser.value?.email ?? '';
 export function UsersPage() {
   if (!isStaff.value) return <div class="panel"><Empty icon="lock" title="Solo para admin y masters" /></div>;
   if (!loaded.value.users) return <Loading />;
-  const anyAdmin = users.value.some(u => u.role === 'admin');
   return (
     <>
       <PageHeader title="Usuarios" sub="Cuentas de Google que pueden entrar en la web. Quien no esté aquí no ve nada." />
@@ -35,10 +34,9 @@ export function UsersPage() {
           <table class="table">
             <thead><tr>
               <th>Correo</th><th>Rol</th><th>Jugador</th><th>Activo</th>
-              {anyAdmin && <th title="Solo admins: puede ver los datos privados de los masters (lo decide un master)">Datos de master</th>}
               <th />
             </tr></thead>
-            <tbody>{users.value.map(u => <UserRow key={u.id} u={u} accessColumn={anyAdmin} />)}</tbody>
+            <tbody>{users.value.map(u => <UserRow key={u.id} u={u} />)}</tbody>
           </table>
         </div>
       </section>
@@ -51,7 +49,7 @@ export function UsersPage() {
   );
 }
 
-function UserRow({ u, accessColumn }: { u: WithId<AppUser>; accessColumn: boolean }) {
+function UserRow({ u }: { u: WithId<AppUser> }) {
   const self = u.id === myEmail();
   const can = canManageUser(myRole.value, myEmail(), u);
   const roles = assignableRoles(myRole.value);
@@ -61,24 +59,11 @@ function UserRow({ u, accessColumn }: { u: WithId<AppUser>; accessColumn: boolea
       toast('Un usuario con rol de jugador necesita un jugador vinculado.', 'error');
       return;
     }
-    // el acceso a los datos de master solo tiene sentido en un admin
-    if (patch.role && patch.role !== 'admin' && u.masterDataAccess) patch = { ...patch, masterDataAccess: undefined };
     void run(() => db().repos.users.update(u.id, patch));
   };
   const remove = async () => {
     const ok = await confirmDialog({ title: `¿Dar de baja a ${u.id}?`, message: 'Ya no podrá entrar en la web. Sus datos de jugador no se borran.', confirm: 'Dar de baja', danger: true });
     if (ok) void run(() => db().repos.users.remove(u.id), 'Usuario dado de baja');
-  };
-  const toggleAccess = async (on: boolean) => {
-    if (on) {
-      const ok = await confirmDialog({
-        title: `¿Dar acceso a los datos de master a ${u.id}?`,
-        message: 'Podrá leer y cambiar las notas de master (de jugadores, fichas, aventuras y sesiones) y los enlaces de las aventuras. Se lo puedes quitar cuando quieras.',
-        confirm: 'Dar acceso',
-      });
-      if (!ok) return;
-    }
-    void run(() => db().repos.users.update(u.id, { masterDataAccess: on || undefined }), on ? 'Acceso dado' : 'Acceso quitado');
   };
   const pl = u.playerId ? players.value.find(p => p.id === u.playerId) : null;
   return (
@@ -91,11 +76,6 @@ function UserRow({ u, accessColumn }: { u: WithId<AppUser>; accessColumn: boolea
         ? <Select value={u.playerId ?? ''} options={playerOptions(u.role, u.playerId)} ariaLabel="Jugador vinculado" onChange={v => save({ playerId: v || undefined })} />
         : pl ? <a href={href('jugadores', pl.id)}>{pl.name}</a> : <span class="muted">—</span>}</td>
       <td><Toggle label="" checked={u.active} disabled={!can} onChange={v => save({ active: v })} /></td>
-      {accessColumn && (
-        <td>{u.role === 'admin'
-          ? <Toggle label={u.masterDataAccess ? 'Sí' : 'No'} checked={!!u.masterDataAccess} disabled={!canToggleMasterAccess(myRole.value, u)} onChange={toggleAccess} />
-          : null}</td>
-      )}
       <td>{can && <IconButton icon="trash" label={`Dar de baja a ${u.id}`} danger onClick={remove} />}</td>
     </tr>
   );

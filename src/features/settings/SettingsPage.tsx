@@ -1,66 +1,60 @@
-/* Ajustes: listas editables (duración y origen de las aventuras) y copia de seguridad (admin y masters). */
-import { useState } from 'preact/hooks';
-import { adventures, db, lists, loaded } from '@/app/state';
-import type { ListName, ListOption } from '@/domain/types';
-import { LIST_LABELS, addOption, moveOption, renameOption } from '@/domain/lists';
+/* Ajustes (admin y masters): privacidad de los datos de master y copia de seguridad. */
+import { adminMasterData, db, loaded, role } from '@/app/state';
+import { canTogglePrivacy } from '@/domain/roles';
 import { Icon } from '@/ui/Icon';
-import { IconButton, Loading, PageHeader } from '@/ui/bits';
-import { TextInput } from '@/ui/form';
+import { Loading, PageHeader } from '@/ui/bits';
+import { Toggle } from '@/ui/form';
 import { confirmDialog, run } from '@/ui/feedback';
 import { BackupPanel } from './BackupPanel';
 
 export function SettingsPage() {
-  if (!loaded.value.lists) return <Loading />;
+  if (!loaded.value.privacy) return <Loading />;
   return (
     <>
-      <PageHeader title="Ajustes" sub="Listas de opciones que se usan en el resto de la web." />
+      <PageHeader title="Ajustes" sub="Privacidad de los datos de master y copia de seguridad." />
       <div class="grid">
-        {(Object.keys(LIST_LABELS) as ListName[]).map(name => (
-          <div key={name} class="c6"><ListEditor name={name} /></div>
-        ))}
+        <div class="c12"><PrivacyPanel /></div>
         <div class="c12"><BackupPanel /></div>
       </div>
     </>
   );
 }
 
-function ListEditor({ name }: { name: ListName }) {
-  const items = lists.value[name];
-  const [label, setLabel] = useState('');
-  const save = (next: ListOption[]) => run(() => db().repos.config.update('lists', { [name]: next }));
-  const remove = async (o: ListOption) => {
-    const field = name === 'adventureDurations' ? 'duration' : 'origin';
-    const using = adventures.value.filter(a => a[field] === o.id);
-    if (using.length) {
-      await confirmDialog({
-        title: 'No se puede quitar', confirm: 'Entendido',
-        message: `La ${using.length === 1 ? 'usa la aventura' : `usan ${using.length} aventuras:`} ${using.slice(0, 5).map(a => `«${a.name}»`).join(', ')}${using.length > 5 ? '…' : ''}. Cámbiales antes la opción, o renómbrala.`,
+/**
+ * Si los admin (desarrollo y soporte) pueden ver los datos de master: notas privadas, valoraciones y
+ * comentarios (D66). Lo activa un master; un admin solo lo puede desactivar.
+ */
+function PrivacyPanel() {
+  const on = adminMasterData.value;
+  const can = canTogglePrivacy(role.value, on);
+  const toggle = async (next: boolean) => {
+    const ok = await confirmDialog(next
+      ? {
+        title: '¿Dejar que los admin vean los datos de master?',
+        message: 'Podrán leer y cambiar las notas de master (de jugadores, fichas, aventuras y sesiones), los enlaces de las aventuras y las valoraciones de las partidas (la media y los comentarios). Lo puedes quitar cuando quieras.',
+        confirm: 'Permitir',
+      }
+      : {
+        title: '¿Dejar de mostrar los datos de master a los admin?',
+        message: role.value === 'admin' ? 'Dejarás de verlos. Solo un master puede volver a activarlo.' : 'Los admin dejarán de verlos hasta que lo vuelvas a activar.',
+        confirm: 'Quitar', danger: role.value === 'admin',
       });
-      return;
-    }
-    const ok = await confirmDialog({ title: `¿Quitar «${o.label}»?`, confirm: 'Quitar', danger: true });
-    if (ok) void save(items.filter(x => x.id !== o.id));
+    if (ok) void run(() => db().repos.config.set('privacy', { adminMasterData: next }), next ? 'Permitido' : 'Quitado');
   };
   return (
     <section class="panel">
-      <h2>{LIST_LABELS[name].title}</h2>
-      <div class="items">
-        {items.map((o, i) => (
-          <div key={o.id} class="item" style={{ padding: '2px 0' }}>
-            <TextInput class="input-plain grow" value={o.label} required ariaLabel="Nombre de la opción"
-              onCommit={v => save(renameOption(items, o.id, v))} />
-            <IconButton icon="up" label="Subir" disabled={i === 0} onClick={() => save(moveOption(items, o.id, -1))} />
-            <IconButton icon="down" label="Bajar" disabled={i === items.length - 1} onClick={() => save(moveOption(items, o.id, 1))} />
-            <IconButton icon="trash" label="Quitar" danger onClick={() => remove(o)} />
-          </div>
-        ))}
+      <h2><Icon name="lock" />Datos de master</h2>
+      <div class="row wrap">
+        <p class="grow" style={{ margin: '0' }}>
+          Los admin pueden ver los datos de master <span class="muted small">(notas privadas, enlaces de las aventuras, valoraciones y comentarios)</span>
+        </p>
+        <Toggle label={on ? 'Sí' : 'No'} checked={on} disabled={!can} onChange={v => void toggle(v)} />
       </div>
-      <form class="row" style={{ marginTop: 'var(--sp-3)' }}
-        onSubmit={e => { e.preventDefault(); if (label.trim()) { void save(addOption(items, label)); setLabel(''); } }}>
-        <input class="input" value={label} placeholder="Nueva opción" aria-label="Nueva opción"
-          onInput={e => setLabel((e.currentTarget as HTMLInputElement).value)} />
-        <button class="btn" type="submit" disabled={!label.trim()}><Icon name="plus" />Añadir</button>
-      </form>
+      <p class="muted small">
+        {role.value === 'admin'
+          ? (on ? 'Lo ha permitido un master. Puedes quitarlo, pero solo un master lo puede volver a activar.' : 'Solo un master lo puede activar.')
+          : 'Es para todos los admin. Las notas de los jugadores siguen siendo anónimas: nadie ve quién ha puesto cada nota.'}
+      </p>
     </section>
   );
 }

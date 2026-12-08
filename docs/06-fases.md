@@ -13,6 +13,7 @@
 | **8 · Vista de jugador** | Inicio del jugador (próximas sesiones, cifras, fichas y partidas activas), Partidas y Datos con solo lo suyo, compañeros con el nombre de su personaje (copia en la partida), nombre visible = el de su jugador. Pruebas: recorrido como jugadora con las reglas reales | ✅ hecho |
 | **9 · Nuevos juegos** | Campos de fórmula (D56). Cthulhu 7.ª ed. (años 20): 351 campos y layout de 2 páginas generados desde el PDF oficial (D57), en un fichero para importar que está fuera del repo. Otros juegos: igual, a partir de su PDF o de imágenes | en curso |
 | **10 · Privacidad, historia y layouts** | En tres bloques. **1** ✅ Datos privados de master (notas de jugadores, fichas, aventuras y sesiones; enlaces de aventura), acceso del admin solo si un master se lo da; el master gestiona usuarios y hace copias; contacto del jugador (correo y teléfono) que él mismo cambia; pestaña Datos del juego y pantalla de campos en rejilla con filtros (D58–D61). **2** ✅ Fotos de las sesiones (hasta 10) y pestaña Historia en la partida y en la ficha, con las notas de master del personaje (D62). **3** ✅ Rediseño del editor de layout: páginas en miniatura, edición de cada página al 70/30 con panel, estilos con vista previa, posiciones enteras y nuevos colores de zona (D63). Los campos de partida, aparcados (abajo) | ✅ hecho |
+| **11 · Campañas, sesiones y valoraciones** | Sección Aventuras con **campañas** (arcos, orden, horas que deben cuadrar, avance por grupo, crear la partida de la siguiente aventura), sin duración ni origen (D64). **Sesión en su pantalla** que se guarda sola, con **apuntes por personaje** históricos y de master (D65, D69). Jugadores de sesión siempre en la partida, con arreglo de los datos (D68). Permiso del admin para los datos de master en Ajustes (D66). **Valoración** de las partidas terminadas: nota anónima y comentario para el master (D67). Cabecera compacta del editor de layout (D70). Pruebas: lógica, reglas y recorrido completo (también votar como jugadora y leer como master) | ✅ hecho |
 | Futuro | Traslado al NAS (Docker) | |
 
 La migración (fase 7) se puede ensayar antes, con una copia de los datos, en cuanto existan las fases 3–5.
@@ -31,6 +32,20 @@ No son necesarias para que la app funcione; se harán cuando encajen.
 | Imprimir varias fichas a la vez | Todas las de una partida o una selección (encaja en la fase 5). |
 | Exportar e importar layouts | Como archivo, para copiarlos entre juegos o guardarlos aparte. |
 | Campos de partida | Ver el apartado siguiente. Hablado el 2026-12-06 y aparcado: complica bastante; se retomará si hace falta. |
+| Encuestas | Ver «Encuestas (propuesta)» más abajo. Pedido el 2026-12-08 y aparcado. |
+| Un único master | Pedido el 2026-12-08 como mejora futura: no tiene sentido más de un master; debería haber **un solo master**, que gestiona sus partidas de rol. Hoy puede haber varios (y «cualquier master» ve los comentarios de las valoraciones). Al hacerlo: limitar el rol master a una cuenta, revisar reglas, usuarios y la marca «Es master» de los jugadores. |
+
+### Encuestas (propuesta)
+
+**Qué se pidió (2026-12-08).** Después de la valoración de una partida (D67), el master podría pasar una **encuesta** a sus jugadores.
+
+- El master **monta la encuesta**: preguntas de **texto libre**, **selectores** (una o varias opciones), **puntuación** y **sí / no**.
+- Encuestas **genéricas por juego** (reutilizables en todas sus partidas).
+- **Análisis de resultados**: resumen por pregunta (medias, recuentos, gráficos) y, si se quiere, comparación entre partidas.
+
+**Ya preparado.** Los votos van por partida y jugador (`ratings`, `ratingComments`), con permisos de quién puede votar
+(`attendedIds`) y avisos de pendientes en el inicio: una encuesta seguiría el mismo esquema (plantilla en el juego,
+respuestas por partida y jugador, anónimas o con nombre según la pregunta).
 
 ### Campos de partida (propuesta aparcada)
 

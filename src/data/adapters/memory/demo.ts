@@ -66,31 +66,45 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
     attendance: campaignId === 'demo-cp1' ? att(true, true) : { 'demo-p3': { present: true } }, summary: '', ...extra,
   });
   const sessions: Record<string, Session> = {
-    'demo-s1': ses('demo-cp1', -56, { title: 'La llegada al pueblo', summary: 'Los personajes llegan al pueblo costero y oyen hablar de la cripta.', photos: ['demo-f1', 'demo-f2'] }),
+    'demo-s1': ses('demo-cp1', -56, {
+      title: 'La llegada al pueblo', summary: 'Los personajes llegan al pueblo costero y oyen hablar de la cripta.', photos: ['demo-f1', 'demo-f2'],
+      characterLog: { 'demo-c1': 'Aldara se gana la confianza del pescador.' },
+    }),
     'demo-s2': ses('demo-cp1', -49, { title: 'El mapa falso', actualEnd: '23:10' }),
     'demo-s3': ses('demo-cp1', -42, { status: 'cancelled', actualStart: '', actualEnd: '', breakMinutes: undefined }),
     'demo-s4': ses('demo-cp1', -35, { title: 'Bajo la cripta', attendance: att(true, false) }),
     'demo-s5': ses('demo-cp1', -21, { title: 'Muerte de Cael', actualEnd: '21:40' }),
     'demo-s6': ses('demo-cp1', -7, { title: 'El guardián', actualStart: '', actualEnd: '', breakMinutes: undefined, realHours: 3.5, attendance: att(true, false) }),
     'demo-s7': ses('demo-cp1', 3, { status: 'planned', actualStart: '18:00', actualEnd: '', breakMinutes: undefined }),
-    'demo-s8': ses('demo-cp2', -120, { title: 'Una noche en el faro', actualEnd: '23:45' }),
+    'demo-s8': ses('demo-cp2', -120, {
+      title: 'Una noche en el faro', actualEnd: '23:45', memberIds: ['demo-p1', 'demo-p3'],
+      attendance: { 'demo-p1': { present: true, characterId: 'demo-c1' }, 'demo-p3': { present: true } },
+    }),
   };
 
   return {
     adventures: {
-      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', duration: 'campana', origin: 'publicada', source: 'Suplemento de ejemplo', plannedHours: 40, description: 'Una cripta bajo un pueblo costero.' },
-      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', duration: 'one-shot', origin: 'homebrew', source: '', plannedHours: 5, description: '' },
+      'demo-a1': { gameId: 'demo-g1', name: 'La Cripta Hundida', source: 'Suplemento de ejemplo', plannedHours: 40, description: 'Una cripta bajo un pueblo costero.', sagaId: 'demo-sg1', arcId: 'arco-1', order: 1 },
+      'demo-a3': { gameId: 'demo-g1', name: 'El Templo Sumergido', source: 'Suplemento de ejemplo', plannedHours: 30, description: '', sagaId: 'demo-sg1', arcId: 'arco-2', order: 1 },
+      'demo-a2': { gameId: 'demo-g1', name: 'El Faro', source: '', plannedHours: 5, description: '' },
+    },
+    sagas: {
+      'demo-sg1': {
+        gameId: 'demo-g1', name: 'Las Mareas', description: 'Campaña de ejemplo en dos arcos.', source: 'Suplemento de ejemplo', plannedHours: 80, hasArcs: true,
+        arcs: [{ id: 'arco-1', name: 'Libro 1 — La costa', description: '' }, { id: 'arco-2', name: 'Libro 2 — El fondo', description: '' }],
+      },
     },
     campaigns: {
       'demo-cp1': {
         name: 'La Cripta Hundida', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
-        members: [{ playerId: 'demo-p1', characterId: 'demo-c1', characterName: 'Aldara' }, { playerId: 'demo-p2', characterId: 'demo-c3', characterName: 'Cael' }], memberIds: ['demo-p1', 'demo-p2'],
+        members: [{ playerId: 'demo-p1', characterId: 'demo-c1', characterName: 'Aldara' }, { playerId: 'demo-p2', characterId: 'demo-c3', characterName: 'Cael' }], memberIds: ['demo-p1', 'demo-p2'], attendedIds: ['demo-p1', 'demo-p2'],
         layoutId: 'demo-l1', status: 'active', description: 'Campaña de los jueves.',
         frequencyDays: 7, defaultStartTime: '18:00',
       },
       'demo-cp2': {
         name: 'El Faro', gameId: 'demo-g1', adventureId: 'demo-a2', groupId: 'demo-k2', masterId: 'demo-p2',
-        members: [{ playerId: 'demo-p3' }], memberIds: ['demo-p3'], status: 'finished', description: '',
+        members: [{ playerId: 'demo-p1', characterId: 'demo-c1', characterName: 'Aldara' }, { playerId: 'demo-p3' }], memberIds: ['demo-p1', 'demo-p3'],
+        attendedIds: ['demo-p1', 'demo-p3'], status: 'finished', description: '',
         frequencyDays: 0, defaultStartTime: '18:00',
       },
     },
@@ -120,7 +134,13 @@ export function demoData(): Record<string, Record<string, Record<string, unknown
       'demo-a1': { notes: 'El guardián es el alcalde.', links: [{ url: 'https://example.com/guion', description: 'Guion de la aventura' }] },
     },
     sessionNotes: {
-      'demo-s1': { notes: 'Han pasado de largo la pista del faro.' },
+      'demo-s1': { notes: 'Han pasado de largo la pista del faro.', characters: { 'demo-c1': 'Su hermana es la que vigila la cripta.' } },
+    },
+    ratingTotals: {
+      'demo-cp2': { sum: 8, count: 1 },
+    },
+    ratingComments: {
+      'demo-cp2__demo-p3': { campaignId: 'demo-cp2', playerId: 'demo-p3', comment: 'Muy buen ambiente en el faro.', read: false },
     },
     sessionImages: {
       'demo-f1': { sessionId: 'demo-s1', campaignId: 'demo-cp1', image: demoPhoto('#2c5f7c', 'Puerto'), width: 400, height: 300 },

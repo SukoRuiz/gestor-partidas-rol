@@ -9,7 +9,7 @@ import { Avatar, Loading } from '@/ui/bits';
 import { ConfirmHost, Toasts } from '@/ui/feedback';
 import { HomePage } from '@/features/home/HomePage';
 import { startMemberNameSync } from '@/features/campaigns/sync';
-import { startLayoutUpgrade, startMasterDataUpgrade } from '@/features/settings/upgrade';
+import { startFase11Upgrade, startLayoutUpgrade, startMasterDataUpgrade, startPrivacyUpgrade } from '@/features/settings/upgrade';
 import { MyContactDialog } from '@/features/players/Contact';
 import { GamesSection } from '@/features/games/GamesSection';
 import { PlayersSection } from '@/features/players/PlayersSection';
@@ -18,6 +18,7 @@ import { UsersPage } from '@/features/users/UsersPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { CharactersSection } from '@/features/characters/CharactersSection';
 import { CampaignsSection } from '@/features/campaigns/CampaignsSection';
+import { AdventuresSection } from '@/features/adventures/AdventuresSection';
 import { StatsSection } from '@/features/stats/StatsSection';
 
 const ICON_URL = './icons/icon.svg';
@@ -39,6 +40,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { section: '', label: 'Inicio', title: 'Inicio', icon: 'home', page: HomePage, who: 'all' },
   { section: 'juegos', label: 'Juegos', title: 'Juegos', icon: 'games', page: GamesSection, who: 'staff' },
+  { section: 'aventuras', label: 'Aventuras', title: 'Aventuras', icon: 'book', page: AdventuresSection, who: 'staff' },
   { section: 'partidas', label: 'Partidas', title: 'Partidas', icon: 'campaigns', page: CampaignsSection, who: 'all' },
   { section: 'grupos', label: 'Grupos', title: 'Grupos', icon: 'groups', page: GroupsSection, who: 'staff' },
   { section: 'jugadores', label: 'Jugadores', title: 'Jugadores', icon: 'players', page: PlayersSection, who: 'staff', extra: true },
@@ -124,6 +126,9 @@ function Shell() {
   // datos antiguos al formato con datos privados de master (solo actúa quien los puede ver; D58)
   useEffect(() => startMasterDataUpgrade(), []);
   useEffect(() => startLayoutUpgrade(), []);
+  // fase 11: aventuras sin duración ni origen, jugadores de sesión en su partida (D64, D68) y permiso de los admin en Ajustes (D66)
+  useEffect(() => startFase11Upgrade(), []);
+  useEffect(() => startPrivacyUpgrade(), []);
 
   return (
     <>

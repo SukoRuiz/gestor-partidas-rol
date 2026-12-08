@@ -6,7 +6,7 @@ import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
 const PROJECT = 'demo-gestor';
@@ -61,6 +61,7 @@ beforeEach(async () => {
     await put('campaigns/k2', { name: 'Partida 2', memberIds: ['p2'] });
     await put('sessions/s1', { campaignId: 'k1', memberIds: ['p1', 'p2'] });
     await put('sessions/s2', { campaignId: 'k2', memberIds: ['p2'] });
+    await put('sagas/sg1', { gameId: 'g1', name: 'Campaña', hasArcs: false, arcs: [] });
   });
 });
 
@@ -148,16 +149,21 @@ describe('datos privados de master (D58)', () => {
     }
     await assertSucceeds(deleteDoc(doc(db, 'adventureNotes/a1')));
   });
-  it('el admin no se da acceso; el master se lo da y se lo quita; el admin se lo puede quitar', async () => {
-    await assertFails(updateDoc(doc(as(ADMIN), `users/${ADMIN}`), { masterDataAccess: true }));
-    await assertFails(setDoc(doc(as(ADMIN), 'users/otro-admin@example.com'), { role: 'admin', active: true, masterDataAccess: true }));
+  it('el acceso del admin está en Ajustes: no se lo da él; el master lo da y lo quita; el admin lo puede quitar (D66)', async () => {
+    await assertFails(setDoc(doc(as(ADMIN), 'config/privacy'), { adminMasterData: true }));
+    await assertFails(setDoc(doc(as(PLAYER), 'config/privacy'), { adminMasterData: false }));
+    // el campo antiguo del usuario ya no da acceso
     await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true }));
+    await assertFails(getDoc(doc(as(ADMIN), 'characterNotes/c1')));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'config/privacy'), { adminMasterData: true }));
     await assertSucceeds(getDoc(doc(as(ADMIN), 'characterNotes/c1')));
     await assertSucceeds(setDoc(doc(as(ADMIN), 'adventureNotes/a1'), { notes: 'y', links: [] }));
-    await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: false }));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'config/privacy'), { adminMasterData: false }));
     await assertFails(getDoc(doc(as(ADMIN), 'characterNotes/c1')));
-    await assertSucceeds(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true }));
-    await assertSucceeds(updateDoc(doc(as(ADMIN), `users/${ADMIN}`), { masterDataAccess: false }));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'config/privacy'), { adminMasterData: true }));
+    await assertSucceeds(setDoc(doc(as(ADMIN), 'config/privacy'), { adminMasterData: false }));
+    await assertFails(deleteDoc(doc(as(ADMIN), 'config/privacy')));
+    await assertSucceeds(getDoc(doc(as(PLAYER), 'config/privacy')));
   });
   it('un master solo toca el acceso de un admin, nada más de él', async () => {
     await assertFails(updateDoc(doc(as(MASTER), `users/${ADMIN}`), { masterDataAccess: true, active: false }));
@@ -292,5 +298,77 @@ describe('jugador', () => {
     await assertSucceeds(getDoc(doc(db, 'players/p1')));
     await assertFails(setDoc(doc(db, 'games/g1'), { name: 'x', playerEditableKeys: ['name', 'might.pool'] }));
     await assertFails(setDoc(doc(db, 'players/p1'), { name: 'x' }));
+  });
+  it('lee las campañas pero no las escribe', async () => {
+    await assertSucceeds(getDoc(doc(as(PLAYER), 'sagas/sg1')));
+    await assertFails(setDoc(doc(as(PLAYER), 'sagas/sg1'), { name: 'x' }));
+    await assertSucceeds(setDoc(doc(as(MASTER), 'sagas/sg1'), { name: 'x', hasArcs: false, arcs: [] }));
+  });
+});
+
+describe('valoración de las partidas (D67)', () => {
+  // k3: terminada, la jugadora (p1) vino; p2 estaba en la partida pero no vino. k1: activa.
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'campaigns/k3'), { name: 'Partida 3', status: 'finished', memberIds: ['p1', 'p2'], attendedIds: ['p1'] });
+      await updateDoc(doc(db, 'campaigns/k1'), { status: 'active', attendedIds: ['p1'] });
+    });
+  });
+  /** Votar como lo hace la web: la nota y, en el mismo lote, la suma y el número de notas sin leerlos. */
+  const vote = (email: string, pid: string, cid: string, before: number, after: number, opts: { dismissed?: boolean; sum?: number; count?: number } = {}) => {
+    const db = as(email);
+    const b = writeBatch(db);
+    b.set(doc(db, `ratings/${cid}__${pid}`), { campaignId: cid, playerId: pid, score: after, dismissed: opts.dismissed ?? false });
+    const dSum = opts.sum ?? after - before;
+    const dCount = opts.count ?? (after > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+    if (dSum || dCount) b.set(doc(db, `ratingTotals/${cid}`), { sum: increment(dSum), count: increment(dCount) }, { merge: true });
+    return b.commit();
+  };
+
+  it('la jugadora vota una partida terminada a la que vino, y cambia su nota', async () => {
+    await assertSucceeds(vote(PLAYER, 'p1', 'k3', 0, 8));
+    await assertSucceeds(getDoc(doc(as(PLAYER), 'ratings/k3__p1')));
+    await assertSucceeds(vote(PLAYER, 'p1', 'k3', 8, 6));
+    await assertSucceeds(vote(PLAYER, 'p1', 'k3', 6, 0, { dismissed: true }));
+    const t = await getDoc(doc(as(MASTER), 'ratingTotals/k3'));
+    if (t.data()?.sum !== 0 || t.data()?.count !== 0) throw new Error(`Suma mal: ${JSON.stringify(t.data())}`);
+  });
+  it('no vota sin haber venido, con la partida sin terminar, por otro ni con una nota fuera de 1–10', async () => {
+    await assertFails(vote(OTHER_PLAYER, 'p2', 'k3', 0, 8));
+    await assertFails(vote(PLAYER, 'p1', 'k1', 0, 8));
+    await assertFails(vote(PLAYER, 'p2', 'k3', 0, 8));
+    await assertFails(vote(PLAYER, 'p1', 'k3', 0, 11));
+  });
+  it('la suma tiene que cuadrar con su voto', async () => {
+    await assertFails(vote(PLAYER, 'p1', 'k3', 0, 8, { sum: 80 }));
+    await assertFails(vote(PLAYER, 'p1', 'k3', 0, 8, { count: 3 }));
+    await assertFails(vote(PLAYER, 'p1', 'k3', 0, 8, { sum: 0, count: 0 })); // la nota sin la suma
+    const db = as(PLAYER);
+    await assertFails(setDoc(doc(db, 'ratingTotals/k3'), { sum: increment(5), count: increment(1) }, { merge: true })); // la suma sin la nota
+  });
+  it('las notas son anónimas: el master ve la suma, no la nota de cada uno; otros jugadores, nada', async () => {
+    await assertSucceeds(vote(PLAYER, 'p1', 'k3', 0, 8));
+    await assertFails(getDoc(doc(as(MASTER), 'ratings/k3__p1')));
+    await assertFails(getDocs(collection(as(MASTER), 'ratings')));
+    await assertSucceeds(getDoc(doc(as(MASTER), 'ratingTotals/k3')));
+    await assertFails(getDoc(doc(as(ADMIN), 'ratingTotals/k3')));
+    await assertFails(getDoc(doc(as(PLAYER), 'ratingTotals/k3')));
+    await assertFails(getDoc(doc(as(OTHER_PLAYER), 'ratings/k3__p1')));
+    await assertSucceeds(getDocs(query(collection(as(PLAYER), 'ratings'), where('playerId', '==', 'p1'))));
+    await assertSucceeds(deleteDoc(doc(as(MASTER), 'ratings/k3__p1'))); // al borrar la partida
+  });
+  it('comentarios: los escribe quien vino (quedan sin leer); los leen ella y el master, que los marca como leídos', async () => {
+    const db = as(PLAYER);
+    const c = { campaignId: 'k3', playerId: 'p1', comment: 'Muy buena', read: false };
+    await assertSucceeds(setDoc(doc(db, 'ratingComments/k3__p1'), c));
+    await assertFails(setDoc(doc(db, 'ratingComments/k3__p1'), { ...c, read: true }));
+    await assertFails(setDoc(doc(as(OTHER_PLAYER), 'ratingComments/k3__p2'), { ...c, playerId: 'p2' }));
+    await assertFails(setDoc(doc(db, 'ratingComments/k1__p1'), { ...c, campaignId: 'k1' }));
+    await assertFails(getDoc(doc(as(OTHER_PLAYER), 'ratingComments/k3__p1')));
+    await assertFails(getDoc(doc(as(ADMIN), 'ratingComments/k3__p1')));
+    await assertSucceeds(getDoc(doc(as(MASTER), 'ratingComments/k3__p1')));
+    await assertSucceeds(updateDoc(doc(as(MASTER), 'ratingComments/k3__p1'), { read: true }));
+    await assertSucceeds(getDocs(query(collection(db, 'ratingComments'), where('playerId', '==', 'p1'))));
   });
 });

@@ -3,7 +3,6 @@ import { byName, initials, isValidEmail, matches, normalize, normalizeEmail, slu
 import {
   fieldsPatch, groupsOf, moveField, moveGroup, newColumn, newField, parseBulkFields, parseKind, renameGroup, zoneKindsFor,
 } from './fields';
-import { addOption, DEFAULT_LISTS, moveOption, renameOption } from './lists';
 import type { FieldDef } from './types';
 
 describe('texto', () => {
@@ -98,18 +97,5 @@ describe('campos de ficha', () => {
   it('columnas de tabla con clave única', () => {
     const cols = [{ key: 'nombre', label: 'Nombre', kind: 'text' as const, width: 1 }];
     expect(newColumn('Nombre', 'dot', cols)).toMatchObject({ key: 'nombre-2', kind: 'dot' });
-  });
-});
-
-describe('listas editables', () => {
-  it('añade, renombra y mueve sin cambiar los ids', () => {
-    let l = DEFAULT_LISTS.adventureOrigins;
-    l = addOption(l, 'Publicada');
-    expect(l.at(-1)).toEqual({ id: 'publicada-2', label: 'Publicada' });
-    l = renameOption(l, 'homebrew', 'Casera');
-    expect(l.find(o => o.id === 'homebrew')?.label).toBe('Casera');
-    l = moveOption(l, 'homebrew', -1);
-    expect(l[0]!.id).toBe('homebrew');
-    expect(addOption(l, '  ')).toBe(l);
   });
 });

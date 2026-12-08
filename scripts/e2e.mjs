@@ -23,7 +23,9 @@ const fields = [
 ];
 const zone = (id, field, kind, x, y, w, h) => ({ id, field, kind, x, y, w, h, printable: true });
 const seed = {
-  // el admin de pruebas empieza con acceso a los datos de master (como en desarrollo); al final se lo quita
+  // los admin empiezan pudiendo ver los datos de master (como en desarrollo); al final el admin se lo quita (D66).
+  // El campo antiguo del usuario (masterDataAccess) lo quita la puesta al día cuando entra el master.
+  'config/privacy': { adminMasterData: true },
   'users/admin@demo.local': { role: 'admin', active: true, masterDataAccess: true },
   'users/jugadora@demo.local': { role: 'player', active: true, playerId: 'demo-p1' },
   'users/master@example.com': { role: 'master', active: true },
@@ -65,10 +67,21 @@ const seed = {
     actualStart: '18:10', actualEnd: '21:40', breakMinutes: 20,
     attendance: { 'demo-p1': { present: true, characterId: 'demo-c1' }, 'demo-p2': { present: false } }, notes: 'Nota antigua de la sesión',
     summary: 'Llegan al pueblo costero.', photos: ['demo-f1'],
+    characterLog: { 'demo-c1': 'Encuentra la llave del faro.' },
   },
   'sessionImages/demo-f1': {
     sessionId: 'demo-s1', campaignId: 'demo-cp1', width: 40, height: 30,
     image: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#2c5f7c"/></svg>'),
+  },
+  // partida terminada a la que vino la jugadora: la puede valorar (D67)
+  'campaigns/demo-cp3': {
+    name: 'Partida terminada', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: '', masterId: 'demo-p3',
+    members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }], memberIds: ['demo-p1'], attendedIds: ['demo-p1'], status: 'finished', description: '',
+    frequencyDays: 7, defaultStartTime: '18:00',
+  },
+  'sessions/demo-s3': {
+    campaignId: 'demo-cp3', memberIds: ['demo-p1'], date: '2025-11-06', status: 'played', title: 'Final',
+    actualStart: '', actualEnd: '', realHours: 4, attendance: { 'demo-p1': { present: true, characterId: 'demo-c1' } }, summary: 'El final.',
   },
   'sessions/demo-s2': {
     campaignId: 'demo-cp2', memberIds: ['demo-p2'], date: '2026-01-15', status: 'played', title: '',

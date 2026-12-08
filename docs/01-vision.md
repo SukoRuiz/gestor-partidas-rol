@@ -19,11 +19,12 @@ Solo en español.
 | **Campo** | Un dato de la ficha de un juego, con su tipo. Se definen desde la web, sin código. | Nombre, Vigor (reserva), Tabla de habilidades |
 | **Layout** | Un diseño de hoja de un juego: imágenes de sus páginas y dónde va cada campo (zonas). Solo vale para su juego. | "Oficial en inglés", "Periódico A3" |
 | **Zona** | Rectángulo de un layout donde se dibuja un campo. Puede ser **no imprimible**. | |
-| **Aventura** | Una aventura de un juego, con **duración** (one-shot, corta, campaña, sandbox…) y **origen** (publicada, homebrew…). La segunda parte de una aventura es otra aventura. | "La Cripta Hundida" |
+| **Aventura** | La unidad jugable de un juego: se juega en una partida, en sesiones. Es **independiente** o parte de una **campaña**. Tiene sus horas previstas. | "La Cripta Hundida" |
+| **Campaña** | Una historia larga de un juego hecha de varias aventuras en orden, con sus horas estimadas en total. Puede agrupar sus aventuras en **arcos narrativos** (solo dentro de esa campaña). Varios grupos pueden jugarla. | "Los Harapos del Rey" (~150 h, en libros y capítulos) |
 | **Jugador** | Una persona del entorno de juego. Puede jugar en unas partidas y dirigir otras. | |
 | **Grupo** | Un grupo de jugadores (normalmente de amigos). Un jugador puede estar en varios grupos. | "Los del jueves" |
 | **Partida** | Una aventura jugada por un grupo: juego + aventura + grupo + master + jugadores (del grupo o de fuera) con su personaje + layout. | |
-| **Sesión** | Un día de juego de una partida: fecha, horario de juego, asistencia, notas. | |
+| **Sesión** | Un día de juego de una partida: fecha, horario de juego, asistencia (solo jugadores de la partida), resumen, apuntes por personaje, fotos y notas de master. | |
 | **Ficha** | Un personaje de un juego, con los valores de sus campos, su retrato y su estado (activa, muerta, retirada). Puede tener jugador o estar sin asignar. Puede participar en varias partidas. | |
 | **Usuario** | Una cuenta de Google con acceso a la web y un **rol**: admin, master o jugador. | |
 
@@ -35,7 +36,7 @@ Solo en español.
 - Desde el juego: sus aventuras, partidas, fichas (incluidas las sin asignar, para asignarlas a jugadores) y estadísticas.
 
 **Aventuras**
-- Por juego, con duración y origen (listas editables; valores de inicio: one-shot, aventura corta, campaña, sandbox / publicada, homebrew).
+- Sección propia (admin y master): campañas con sus aventuras en orden (y arcos si los usa), horas que deben cuadrar con el total, avance de cada grupo y crear la partida de la siguiente aventura; aventuras independientes. También en cada juego.
 
 **Grupos y jugadores**
 - Grupos con sus jugadores; un jugador puede estar en varios.
@@ -43,6 +44,7 @@ Solo en español.
 
 **Partidas y sesiones**
 - Todo lo que ya existe: estado, fechas, periodicidad, avance y ritmo (frente a las horas previstas de la aventura), sesiones con horario de juego, pausas y asistencia.
+- Sesión en su propia pantalla (se guarda sola) con apuntes por personaje; valoración de las partidas terminadas por sus jugadores (nota anónima y comentario para el master).
 - Nuevo: juego, aventura, grupo y master.
 
 **Fichas y layouts**

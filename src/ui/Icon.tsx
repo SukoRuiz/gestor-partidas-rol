@@ -51,6 +51,9 @@ const PATHS = {
   fx: 'M16 4.5a3 3 0 0 0-4.2 1.7L8.2 18.4A3 3 0 0 1 4 20M7.5 10h8',
   filter: 'M3 5h18l-7 8v6l-4 2v-8z',
   chevDown: 'M6 9l6 6 6-6',
+  book: 'M3 5a2 2 0 0 1 2-1h5a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H3zM21 5a2 2 0 0 0-2-1h-5a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h7z',
+  chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
+  pen: 'M4 20h4L18.5 9.5l-4-4L4 16zM13 7l4 4M14 20h6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

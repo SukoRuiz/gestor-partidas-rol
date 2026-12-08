@@ -1,16 +1,18 @@
-/* Una partida: resumen y avance, sesiones, historia, jugadores con su ficha y datos de la partida. */
+/* Una partida: resumen y avance, sesiones, historia, jugadores con su ficha, datos de la partida y valoración. */
 import { useState } from 'preact/hooks';
 import type { Adventure, Campaign, CampaignMember, CampaignStatus, Session, WithId } from '@/domain/types';
 import {
-  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignPeriod, campaignStatusLabel, frequencyLabel, numberSessions,
-  progress, realMin, sessionStatusLabel, suggestCharacter, type Progress,
+  CAMPAIGN_STATUS, FREQUENCIES, attendanceList, bySessionDate, campaignPeriod, campaignStatusLabel, frequencyLabel, hasAttended,
+  newSession, nextCampaignData, numberSessions, progress, realMin, sessionStatusLabel, suggestCharacter, type Progress,
 } from '@/domain/campaigns';
+import { adventurePath, nextAdventure } from '@/domain/sagas';
+import { canRate } from '@/domain/ratings';
 import { dayDiff, fmtDate, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPct, plural, today } from '@/domain/time';
 import { characterLabel, newCharacter, statusLabel } from '@/domain/characters';
 import { byName } from '@/domain/text';
 import {
-  adventureById, adventures, campaignById, characterById, characters, db, gameById, groupById, groups, isStaff, layoutsOf, lists, loaded,
-  playerName, players, sessionsOf,
+  adventureById, adventures, campaignById, campaigns, characterById, characters, db, gameById, groupById, groups, hasMasterData, isStaff,
+  layoutsOf, loaded, me, playerName, players, sagaById, sessionsOf,
 } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { Data } from '@/data';
@@ -21,12 +23,13 @@ import { DateTimeInput, Field, NumberInput, TextInput } from '@/ui/form';
 
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { exportPdf, layoutFor, printSheets, type PrintItem } from '@/sheet/print';
-import { optionLabel } from '@/features/adventures/AdventuresTab';
-import { SessionDialog } from './SessionDialog';
+import { SessionPage } from './SessionPage';
 import { StatsPanel, periodText } from '@/features/stats/StatsSection';
-import { campaignsOfAdventure, deleteCampaign, saveMembers } from './ops';
+import { campaignsOfAdventure, createSession, deleteCampaign, saveMembers } from './ops';
 import { masterOptions } from './masters';
+import { AdventureOptions } from './CampaignsSection';
 import { CampaignHistory } from '@/features/history/History';
+import { CampaignRatings, MyRating, RatingChip } from '@/features/ratings/Ratings';
 
 const TABS = [
   { id: '', label: 'Sesiones' },
@@ -34,23 +37,32 @@ const TABS = [
   { id: 'jugadores', label: 'Jugadores y fichas' },
   { id: 'datos', label: 'Datos de la partida' },
   { id: 'estadisticas', label: 'Estadísticas' },
+  { id: 'valoracion', label: 'Valoración' },
 ];
 
 export function CampaignPage({ id }: { id: string }) {
-  const [editing, setEditing] = useState<WithId<Session> | 'new' | null>(null);
   const [busy, setBusy] = useState('');
   if (!loaded.value.campaigns || !loaded.value.sessions || !loaded.value.games || !loaded.value.adventures) return <Loading />;
   const c = campaignById(id);
   if (!c) return <div class="panel"><Empty icon="campaigns" title="Esta partida no existe o no tienes acceso"><a href={href('partidas')}>Volver a las partidas</a></Empty></div>;
+  const r = route.value.rest;
+  if (r[0] === 'sesiones' && r[1]) return <SessionPage c={c} sessionId={r[1]} />;
   const staff = isStaff.value;
   const g = gameById(c.gameId);
   const adv = adventureById(c.adventureId);
+  const { saga, arc } = adventurePath(adv, sagaById);
   const group = groupById(c.groupId);
   const ss = sessionsOf(c.id);
   const pr = progress(c, adv, ss);
   const noSheet = c.members.filter(m => !m.characterId || !characterById(m.characterId));
-  const tab = route.value.rest[0] ?? '';
-  const l = lists.value;
+  const tab = r[0] ?? '';
+  // valoración: la ve quien ve los datos de master; el jugador, si puede valorar (vino y está terminada)
+  const rateTab = staff ? hasMasterData.value : canRate(c, me.value?.playerId);
+  const tabs = TABS.filter(t => t.id !== 'valoracion' || rateTab);
+  const newSessionNow = async () => {
+    const sid = await run(() => createSession(c, newSession(c)), 'Sesión creada');
+    if (sid) navigate('partidas', c.id, 'sesiones', sid);
+  };
 
   // fichas de la partida, para imprimir todas a la vez
   const items = (): PrintItem[] => {
@@ -94,20 +106,23 @@ export function CampaignPage({ id }: { id: string }) {
         chips={<>
           {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
           <Chip tone={tone}>{campaignStatusLabel(c.status)}</Chip>
-          {adv?.duration && <Chip>{optionLabel(l.adventureDurations, adv.duration)}</Chip>}
-          {adv?.origin && <Chip tone="muted">{optionLabel(l.adventureOrigins, adv.origin)}</Chip>}
+          {saga && <Chip tone="muted">Campaña</Chip>}
+          {staff && <RatingChip c={c} />}
         </>}
         sub={<>
-          {adv && adv.name !== c.name && <>Aventura <b>{adv.name}</b> · </>}
+          {saga && <><Icon name="book" size={14} /> <MaybeLink to={staff ? href('aventuras', 'campana', saga.id) : null}><b>{saga.name}</b></MaybeLink>{arc && <> › {arc.name}</>} › </>}
+          {adv && (adv.name !== c.name || saga) && <>Aventura <b>{adv.name}</b> · </>}
           {group ? <>Grupo <MaybeLink to={staff ? href('grupos', group.id) : null}><b>{group.name}</b></MaybeLink> · </> : null}
           Master <MaybeLink to={staff ? href('jugadores', c.masterId) : null}><b>{playerName(c.masterId)}</b></MaybeLink>
           {when && <> · {when}</>}
         </>}
         actions={<>
-          {staff && <button class="btn btn-primary" onClick={() => setEditing('new')}><Icon name="plus" />Nueva sesión</button>}
+          {staff && <button class="btn btn-primary" onClick={() => void newSessionNow()}><Icon name="plus" />Nueva sesión</button>}
           {staff && <IconButton icon="trash" label="Borrar partida" danger onClick={remove} />}
         </>} />
       {busy && <div class="loading"><span class="spinner" />{busy}</div>}
+      {staff && c.status === 'finished' && <NextAdventure c={c} />}
+      {!staff && tab !== 'valoracion' && <MyRating c={c} compact />}
       {staff && noSheet.length > 0 && (
         <p class="notice" role="status">
           <b>{noSheet.length === 1 ? 'Un jugador no tiene' : `${noSheet.length} jugadores no tienen`} ficha asignada:</b>{' '}
@@ -131,7 +146,7 @@ export function CampaignPage({ id }: { id: string }) {
       </div>
 
       <Tabs label="Apartados de la partida">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <a key={t.id} class={`tab ${tab === t.id ? 'on' : ''}`} href={href('partidas', c.id, t.id || undefined)}>
             {t.id === 'jugadores' && !staff ? 'Jugadores' : t.label}
             {t.id === '' && ss.length > 0 && <span class="soon-tag">{ss.length}</span>}
@@ -140,14 +155,43 @@ export function CampaignPage({ id }: { id: string }) {
         ))}
       </Tabs>
 
-      {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => setEditing(s)} />}
+      {tab === '' && <SessionsTab c={c} sessions={ss} onOpen={s => navigate('partidas', c.id, 'sesiones', s.id)} />}
       {tab === 'historia' && <CampaignHistory c={c} />}
       {tab === 'jugadores' && <MembersTab c={c} busy={busy} onPrint={printAll} />}
       {tab === 'datos' && <DataTab c={c} sessions={ss} />}
       {tab === 'estadisticas' && <StatsPanel key={c.id} fixed={{ campaignId: c.id }} />}
-
-      {editing && <SessionDialog c={c} session={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {tab === 'valoracion' && rateTab && (staff ? <CampaignRatings c={c} /> : <MyRating c={c} />)}
     </>
+  );
+}
+
+/**
+ * Partida terminada de una aventura de campaña: propone crear la partida de la siguiente aventura con los
+ * mismos jugadores (D64). Si ese grupo ya tiene partida de la siguiente, enlaza con ella.
+ */
+function NextAdventure({ c }: { c: WithId<Campaign> }) {
+  const adv = adventureById(c.adventureId);
+  const saga = adv?.sagaId ? sagaById(adv.sagaId) : null;
+  const next = nextAdventure(saga, adventures.value, c.adventureId);
+  if (!saga || !next) return null;
+  const existing = campaigns.value.find(x => x.adventureId === next.id && x.groupId === c.groupId && (c.groupId || x.memberIds.some(p => c.memberIds.includes(p))));
+  const create = async () => {
+    const ok = await confirmDialog({
+      title: `Siguiente aventura: «${next.name}»`,
+      message: `Se crea la partida de «${next.name}» con el mismo grupo, master, layout y calendario, y los mismos jugadores (${c.members.map(m => playerName(m.playerId)).join(', ') || 'ninguno'}), cada uno con su ficha activa. Después se puede cambiar todo.`,
+      confirm: 'Crear partida',
+    });
+    if (!ok) return;
+    const id = db().repos.campaigns.newId();
+    if (await done(() => db().batch([{ op: 'set', col: 'campaigns', id, data: nextCampaignData(c, next, characters.value) }]), 'Partida creada')) navigate('partidas', id);
+  };
+  return (
+    <p class="notice row wrap" role="status" style={{ gap: 'var(--sp-3)' }}>
+      <span class="grow">Partida terminada. En la campaña <b>{saga.name}</b> sigue la aventura <b>{next.name}</b>.</span>
+      {existing
+        ? <a class="btn btn-sm" href={href('partidas', existing.id)}>Ver su partida</a>
+        : <button class="btn btn-sm btn-primary" onClick={() => void create()}><Icon name="plus" size={16} />Crear la partida de la siguiente aventura</button>}
+    </p>
   );
 }
 
@@ -223,8 +267,8 @@ function SessionsTab({ c, sessions, onOpen }: { c: WithId<Campaign>; sessions: W
                   const r = realMin(s), att = attendanceList(s);
                   const played = s.status === 'played';
                   return (
-                    <tr key={s.id} class={`click st-${s.status}`} tabIndex={0} onClick={() => isStaff.value && onOpen(s)}
-                      onKeyDown={e => { if (e.key === 'Enter' && isStaff.value) onOpen(s); }}>
+                    <tr key={s.id} class={`click st-${s.status}`} tabIndex={0} onClick={() => onOpen(s)}
+                      onKeyDown={e => { if (e.key === 'Enter') onOpen(s); }}>
                       <td class="muted">{nums.get(s.id) ?? '—'}</td>
                       <td class="nowrap">{fmtDay(s.date, now)}{s.status === 'planned' && (s.actualStart || c.defaultStartTime) ? ` · ${s.actualStart || c.defaultStartTime}` : ''}</td>
                       <td>
@@ -298,12 +342,23 @@ function MembersTab({ c, busy, onPrint }: { c: WithId<Campaign>; busy: string; o
   };
   const removeMember = async (i: number) => {
     const m = c.members[i]!;
+    const ss = sessionsOf(c.id);
+    // quien ha jugado alguna sesión sigue siendo jugador de la partida (D68)
+    if (hasAttended(m.playerId, ss)) {
+      await confirmDialog({
+        title: 'No se puede quitar',
+        message: `${playerName(m.playerId)} ha jugado sesiones de esta partida: sigue siendo jugador de ella (cuenta en su historia y en las estadísticas).`,
+        confirm: 'Entendido',
+      });
+      return;
+    }
+    const convoked = ss.filter(s => m.playerId in (s.attendance ?? {})).length;
     const ok = await confirmDialog({
       title: `¿Quitar a ${playerName(m.playerId)} de la partida?`,
-      message: 'Sus sesiones ya jugadas no cambian (siguen contando en su asistencia). Su ficha no se borra.',
+      message: `${convoked ? `Se quita también de ${plural(convoked, 'la sesión', 'las sesiones')} a la${convoked === 1 ? '' : 's'} que estaba convocado (no vino). ` : ''}Su ficha no se borra.`,
       confirm: 'Quitar',
     });
-    if (ok) await save(c.members.filter((_, j) => j !== i));
+    if (ok) await run(() => saveMembers(c, c.members.filter((_, j) => j !== i), [m.playerId]));
   };
 
   const gl = layoutsOf(c.gameId).filter(l => l.pages.length);
@@ -383,6 +438,7 @@ function DataTab({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Sessio
   const save = (patch: Partial<Data<Campaign>>) => run(() => db().repos.campaigns.update(c.id, patch));
   const gameAdvs = adventures.value.filter(a => a.gameId === c.gameId);
   const adv = adventureById(c.adventureId);
+  const saga = adv?.sagaId ? sagaById(adv.sagaId) : null;
   const others = adv ? campaignsOfAdventure(adv.id).filter(x => x.id !== c.id).length : 0;
   const period = campaignPeriod(c, progress(c, adv, sessions).sum);
   return (
@@ -408,10 +464,10 @@ function DataTab({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Sessio
           <Field label="Juego" hint="No se puede cambiar: las fichas y la aventura son de este juego">
             <input class="input" value={g?.name ?? ''} disabled />
           </Field>
-          <Field label="Aventura">
+          <Field label="Aventura" hint={saga ? `De la campaña «${saga.name}»` : 'Aventura independiente'}>
             <select class="input" value={c.adventureId} onChange={e => void save({ adventureId: (e.currentTarget as HTMLSelectElement).value })}>
               {!gameAdvs.some(a => a.id === c.adventureId) && <option value={c.adventureId}>(aventura borrada)</option>}
-              {gameAdvs.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              <AdventureOptions gameId={c.gameId} />
             </select>
           </Field>
           <Field label="Grupo">
@@ -455,11 +511,15 @@ function DataTab({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Sessio
 
 function ReadOnlyData({ c, sessions }: { c: WithId<Campaign>; sessions: WithId<Session>[] }) {
   const adv = adventureById(c.adventureId);
+  const { saga, arc } = adventurePath(adv, sagaById);
   const period = campaignPeriod(c, progress(c, adv, sessions).sum);
   const since = period.start && !period.end ? dayDiff(period.start, today()) : null;
   return (
     <section class="panel">
       <dl class="dl">
+        {saga && <><dt>Campaña</dt><dd>{saga.name}{arc ? ` › ${arc.name}` : ''}{saga.description ? <div class="muted small pre">{saga.description}</div> : null}</dd></>}
+        {arc?.description && <><dt>Arco</dt><dd class="pre">{arc.description}</dd></>}
+        {adv && <><dt>Aventura</dt><dd>{adv.name}{adv.description ? <div class="muted small pre">{adv.description}</div> : null}</dd></>}
         <dt>Fechas</dt><dd>{periodText(period)}{since != null && since > 0 ? ` (hace ${plural(since, 'día', 'días')})` : ''}</dd>
         <dt>Periodicidad</dt><dd>{frequencyLabel(c.frequencyDays)}{c.defaultStartTime ? `, a las ${c.defaultStartTime}` : ''}</dd>
         <dt>Horas previstas</dt><dd>{adv?.plannedHours != null ? `${fmtNum(adv.plannedHours)} h` : '—'}</dd>

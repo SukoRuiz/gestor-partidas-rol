@@ -1,4 +1,6 @@
-import { campaignById, campaigns, characters, gameById, games, groupById, groups, isStaff, me, myName, playerName, players, sessions } from '@/app/state';
+import { campaignById, campaigns, characters, gameById, games, groupById, groups, hasMasterData, isStaff, loaded, me, myName, myRatings, playerName, players, ratingComments, sessions } from '@/app/state';
+import { pendingRatings, unreadComments } from '@/domain/ratings';
+import { later } from '@/features/ratings/Ratings';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip } from '@/ui/bits';
@@ -47,6 +49,8 @@ export function HomePage() {
         <div class="panel kpi c3"><small>Asistencia en {year}</small><b>{fmtPct(yearSum.attendance)}</b><span class="muted">{yearSum.convocations ? `${yearSum.presences} de ${yearSum.convocations}` : 'sin datos'}</span></div>
         <a class="panel kpi c3" href={href('jugadores')}><small>Jugadores</small><b>{activePlayers.length}</b><span class="muted">activos · {groups.value.length} {groups.value.length === 1 ? 'grupo' : 'grupos'}</span></a>
       </div>
+
+      <UnreadComments />
 
       {upcoming.length > 0 && (
         <section class="panel">
@@ -136,6 +140,8 @@ function PlayerHome({ name }: { name: string }) {
         </div>
       </section>
 
+      <PendingRatings playerId={pid} />
+
       <div class="grid">
         <a class="panel kpi c3" href={href('estadisticas')}><small>Sesiones jugadas</small><b>{total?.pres ?? 0}</b><span class="muted">{total ? `de ${total.conv} convocadas` : 'ninguna todavía'}</span></a>
         <a class="panel kpi c3" href={href('estadisticas')}><small>Horas jugadas</small><b>{fmtHours(total ? total.real : null)}</b><span class="muted">{inYear ? `${fmtHours(inYear.real)} en ${year}` : `ninguna en ${year}`}</span></a>
@@ -169,5 +175,49 @@ function PlayerHome({ name }: { name: string }) {
           : <div class="cards cards-wide">{active.map(c => <CampaignCard key={c.id} c={c} />)}</div>}
       </section>
     </div>
+  );
+}
+
+/** Inicio del jugador: partidas terminadas que aún puede valorar (D67). */
+function PendingRatings({ playerId }: { playerId: string }) {
+  if (!loaded.value.ratings) return null;
+  const list = pendingRatings(campaignsSorted(), myRatings.value, playerId);
+  if (!list.length) return null;
+  return (
+    <section class="panel">
+      <h2><Icon name="star" />Partidas por valorar</h2>
+      <p class="muted small">Tu nota es anónima. Es opcional: si lo dejas para otro momento, lo puedes hacer después desde la partida.</p>
+      <div class="items">
+        {list.map(c => (
+          <div key={c.id} class="item">
+            <span class="item-text"><b>{c.name}</b><span>Terminada · master {playerName(c.masterId)}</span></span>
+            <a class="btn btn-sm btn-primary" href={href('partidas', c.id, 'valoracion')}>Valorar</a>
+            <button class="btn btn-sm" onClick={() => void later(c)}>Votar en otro momento</button>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Inicio del master: comentarios de valoración sin leer (D67). */
+function UnreadComments() {
+  if (!hasMasterData.value) return null;
+  const unread = unreadComments(ratingComments.value);
+  if (!unread.length) return null;
+  const byCampaign = new Map<string, number>();
+  for (const x of unread) byCampaign.set(x.campaignId, (byCampaign.get(x.campaignId) ?? 0) + 1);
+  return (
+    <section class="panel">
+      <h2><Icon name="chat" />Comentarios sin leer</h2>
+      <div class="items">
+        {[...byCampaign].map(([cid, n]) => (
+          <a key={cid} class="item" href={href('partidas', cid, 'valoracion')}>
+            <span class="item-text"><b>{campaignById(cid)?.name ?? 'Partida'}</b><span>{plural(n, 'comentario nuevo', 'comentarios nuevos')} de valoración</span></span>
+            <Icon name="right" />
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }

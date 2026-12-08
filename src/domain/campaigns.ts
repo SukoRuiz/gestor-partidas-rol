@@ -39,8 +39,15 @@ export const sessionStatusLabel = (s: SessionStatus): string => SESSION_STATUS.f
 
 /* ---------- datos nuevos ---------- */
 
-export function newAdventure(gameId: string, name: string, duration = '', origin = '', plannedHours?: number): Data<Adventure> {
-  return { gameId, name: name.trim(), duration, origin, source: '', plannedHours, description: '' };
+export function newAdventure(gameId: string, name: string, plannedHours?: number, place: Pick<Adventure, 'sagaId' | 'arcId' | 'order'> = {}): Data<Adventure> {
+  const out: Data<Adventure> = { gameId, name: name.trim(), source: '', description: '' };
+  if (plannedHours != null) out.plannedHours = plannedHours;
+  if (place.sagaId) {
+    out.sagaId = place.sagaId;
+    if (place.arcId) out.arcId = place.arcId;
+    if (place.order != null) out.order = place.order;
+  }
+  return out;
 }
 
 /** Jugadores de la partida sin repetir (la copia `memberIds`). */
@@ -69,6 +76,52 @@ export function suggestCharacter(playerId: string, gameId: string, chars: WithId
 /** Jugadores de la partida + los de la asistencia (la copia `memberIds` de una sesión). */
 export const sessionMemberIds = (c: Pick<Campaign, 'memberIds'>, attendance: Record<string, Attendance>): string[] =>
   [...new Set([...c.memberIds, ...Object.keys(attendance)])];
+
+/** Jugadores que han venido a alguna sesión jugada (la copia `attendedIds` de la partida, D68), ordenados. */
+export function attendedIdsOf(sessions: Pick<Session, 'status' | 'attendance'>[]): string[] {
+  const out = new Set<string>();
+  for (const s of sessions) {
+    if (s.status !== 'played') continue;
+    for (const [pid, a] of Object.entries(s.attendance ?? {})) if (a.present) out.add(pid);
+  }
+  return [...out].sort();
+}
+
+/**
+ * Jugadores que figuran en la asistencia de alguna sesión y no están en la partida (no debería pasar, D68):
+ * se devuelven como jugadores nuevos de la partida, con el personaje de su sesión más reciente.
+ */
+export function missingMembers(c: Pick<Campaign, 'members'>, sessions: Session[]): CampaignMember[] {
+  const inside = new Set(c.members.map(m => m.playerId));
+  const out = new Map<string, CampaignMember>();
+  for (const s of [...sessions].sort(bySessionDate)) {
+    for (const [pid, a] of Object.entries(s.attendance ?? {})) {
+      if (inside.has(pid)) continue;
+      const prev = out.get(pid);
+      out.set(pid, a.characterId ? { playerId: pid, characterId: a.characterId } : prev ?? { playerId: pid });
+    }
+  }
+  return [...out.values()];
+}
+
+/** ¿Ha venido el jugador a alguna sesión jugada de la partida? (entonces no se le puede quitar de ella, D68) */
+export const hasAttended = (playerId: string, sessions: Pick<Session, 'status' | 'attendance'>[]): boolean =>
+  sessions.some(s => s.status === 'played' && s.attendance?.[playerId]?.present === true);
+
+/**
+ * La partida de la siguiente aventura de una campaña (D64): mismo juego, grupo, master, layout y calendario,
+ * y los mismos jugadores. Cada uno sigue con su personaje si la ficha sigue activa; si no, su ficha activa
+ * más reciente de ese juego.
+ */
+export function nextCampaignData(c: Campaign, next: WithId<Adventure>, chars: WithId<Character>[]): Data<Campaign> {
+  const members: CampaignMember[] = c.members.map(m => {
+    const same = m.characterId ? chars.find(ch => ch.id === m.characterId && ch.status === 'active') : undefined;
+    const characterId = same?.id ?? suggestCharacter(m.playerId, c.gameId, chars);
+    return characterId ? { playerId: m.playerId, characterId } : { playerId: m.playerId };
+  });
+  const out = newCampaign({ name: next.name, gameId: c.gameId, adventureId: next.id, groupId: c.groupId, masterId: c.masterId, members, layoutId: c.layoutId });
+  return { ...out, frequencyDays: c.frequencyDays, defaultStartTime: c.defaultStartTime };
+}
 
 /** Sesión nueva con los datos habituales de la partida y todos sus jugadores convocados. */
 export function newSession(c: WithId<Campaign>, date = today()): Data<Session> {

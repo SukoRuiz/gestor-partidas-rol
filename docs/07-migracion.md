@@ -37,8 +37,8 @@ Se puede ensayar todas las veces que haga falta: importar otra vez con «vaciar�
 ```
 
 Al importar, lo de la copia sustituye a lo que tenga el mismo id. Los usuarios nunca se sustituyen (solo se
-añaden los que faltan) y las opciones de duración y origen que usen sus aventuras se añaden a las listas si
-no están.
+añaden los que faltan) y los ajustes (`config`) no se importan. Las copias antiguas se ponen al día al leerlas
+(`upgradeData`): sin duración ni origen en las aventuras y con los jugadores de sesión dentro de su partida (D64, D68).
 
 ## Correspondencias
 
@@ -55,7 +55,7 @@ no están.
 | `portraits` | `portraits` |
 | `players` (`name`, `contact`, `notes`, `active`) | `players` (`name`, `active`) + `playerNotes` (`contact`, `notes`) |
 | — | **Un grupo** con todos los jugadores (D23) |
-| `campaigns` | `campaigns` + `gameId` + **una aventura por partida** (mismo nombre; origen "publicada"; duración "campaña") + `groupId` + `masterId` + `memberIds` |
+| `campaigns` | `campaigns` + `gameId` + **una aventura independiente por partida** (mismo nombre) + `groupId` + `masterId` + `memberIds` |
 | `campaigns.frequency`, `defaultStart` | `frequencyDays`, `defaultStartTime` |
 | Objetivo de horas de la partida | `plannedHours` de **su aventura** (D40). La duración prevista por sesión y el horario previsto de las sesiones no se migran |
 | Master de las partidas | Su jugador con `isMaster: true` (D41) |

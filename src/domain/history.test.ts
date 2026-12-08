@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session, WithId } from './types';
-import { campaignHistory, characterHistory, memberCharacterName, sessionCharacters } from './history';
+import { campaignHistory, characterHistory, characterNotesList, memberCharacterName, sessionCharacters } from './history';
 
 let n = 0;
 const ses = (campaignId: string, date: string, extra: Partial<Session> = {}): WithId<Session> => ({
@@ -44,5 +44,22 @@ describe('historia', () => {
       ['k1', [['2026-01-01', 1], ['2026-03-01', 3]]],
       ['k2', [['2026-05-01', 1]]],
     ]);
+  });
+
+  it('de un personaje: también las sesiones con un apunte suyo aunque no viniera (D65)', () => {
+    const list = [
+      ses('k1', '2026-01-01', { attendance: { p1: { present: false, characterId: 'c1' } }, characterLog: { c1: 'Le cortan una pierna' } }),
+      ses('k1', '2026-02-01', { attendance: { p1: { present: false, characterId: 'c1' } }, characterLog: { c1: '  ' } }),
+    ];
+    expect(characterHistory(list, 'c1').map(g => g.entries.map(e => e.session.date))).toEqual([['2026-01-01']]);
+  });
+
+  it('apuntes por personaje: solo los que tienen texto, por nombre', () => {
+    const names: Record<string, string> = { c1: 'Borin', c2: 'Aldara' };
+    expect(characterNotesList({ c1: 'Pierde un ojo', c2: 'Encuentra el mapa', c3: ' ' }, id => names[id] ?? null)).toEqual([
+      { characterId: 'c2', name: 'Aldara', text: 'Encuentra el mapa' },
+      { characterId: 'c1', name: 'Borin', text: 'Pierde un ojo' },
+    ]);
+    expect(characterNotesList(undefined, () => null)).toEqual([]);
   });
 });

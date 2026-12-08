@@ -31,6 +31,8 @@ describe('ámbito', () => {
   it('filtra partidas por juego, grupo y master', () => {
     expect(applyScope({ gameId: 'g2' }, cs, ss).campaigns.map(c => c.id)).toEqual(['c2', 'c3']);
     expect(applyScope({ groupId: 'k1', masterId: 'm' }, cs, ss).campaigns.map(c => c.id)).toEqual(['c1', 'c3']);
+    // campaña: las partidas de sus aventuras
+    expect(applyScope({ sagaId: 'sg1' }, cs, ss, [{ id: 'a1', sagaId: 'sg1' }, { id: 'a2' }]).campaigns.map(c => c.id)).toEqual(['c1', 'c2']);
   });
   it('con año, solo las sesiones y partidas de ese año', () => {
     const r = applyScope({ year: '2026' }, cs, ss);

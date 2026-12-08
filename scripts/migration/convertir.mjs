@@ -204,7 +204,7 @@ for (const c of src.campaigns ?? []) {
   const adventureId = `${c.id}-aventura`;
   const hours = num(c.targetHours);
   adventures[adventureId] = { ...created(c),
-    gameId, name: c.name || 'Sin nombre', duration: 'campana', origin: 'publicada', source: '', description: '', notes: '',
+    gameId, name: c.name || 'Sin nombre', source: '', description: '', notes: '',
     ...(hours ? { plannedHours: hours } : {}),
   };
   const members = (c.members ?? []).filter(m => m.playerId && players[m.playerId]).map(m => ({

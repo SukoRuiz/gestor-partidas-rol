@@ -1,15 +1,18 @@
 /* Copias de seguridad: formato, comprobación, limpieza previa y unión de jugadores (docs/07-migracion.md).
  * Lógica pura: la lectura y escritura en la base de datos están en features/settings/backup.ts. */
-import type { AppUser, ListName, ListsConfig, Player, WithId } from './types';
+import type { AppUser, Campaign, CampaignMember, Player, Session, WithId } from './types';
 import { normalize } from './text';
-import { DEFAULT_LISTS } from './lists';
 import { splitContact } from './privacy';
 import { layoutNeedsRounding, roundLayoutPages } from './layouts';
+import { attendedIdsOf, memberIdsOf, missingMembers } from './campaigns';
 import type { LayoutPage } from './types';
 
 export const BACKUP_APP = 'gestor-partidas-rol';
-/** 2: datos privados de master en colecciones aparte y contacto en dos campos (D58). */
-export const BACKUP_VERSION = 2;
+/**
+ * 2: datos privados de master en colecciones aparte y contacto en dos campos (D58).
+ * 3: campañas (sagas), sin duración ni origen de las aventuras ni listas, valoraciones (D64–D68).
+ */
+export const BACKUP_VERSION = 3;
 
 /** Documento guardado en la copia (sin id: el id es la clave). */
 export type Doc = Record<string, unknown>;
@@ -59,16 +62,40 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
 const PARA = '\n\n';
 
 /**
- * Pasa datos del formato antiguo al actual (D58). Sirve para copias antiguas y para la puesta al día de la base de datos:
- * - contacto de texto libre de `playerNotes` → `playerContacts` (correo y teléfono);
- * - notas de las aventuras → `adventureNotes` (solo masters);
- * - notas de las sesiones → `sessionNotes` (solo masters); el resumen (que ven los jugadores) empieza vacío;
- * - zonas de los layouts con decimales → px enteros (D63).
+ * Pasa datos del formato antiguo al actual. Sirve para copias antiguas y para la puesta al día de la base de datos:
+ * - contacto de texto libre de `playerNotes` → `playerContacts` (correo y teléfono) (D58);
+ * - notas de las aventuras → `adventureNotes` (solo masters) (D58);
+ * - notas de las sesiones → `sessionNotes` (solo masters); el resumen (que ven los jugadores) empieza vacío (D58);
+ * - zonas de los layouts con decimales → px enteros (D63);
+ * - aventuras sin duración ni origen, y fuera las listas de opciones (`config/lists`) (D64);
+ * - quien figura en una sesión es jugador de su partida, y la partida sabe quién ha venido (`attendedIds`) (D68).
  * No cambia lo que ya está en el formato nuevo.
  */
 export function upgradeData(data: BackupData): BackupData {
   const out: BackupData = { ...data };
   const own = (col: string) => (out[col] = { ...(out[col] ?? {}) });
+
+  if (data.config && 'lists' in data.config) {
+    const { lists: _gone, ...rest } = data.config;
+    out.config = rest;
+  }
+  if (data.campaigns) {
+    const bySession = new Map<string, Session[]>();
+    for (const s of Object.values(data.sessions ?? {}) as unknown as Session[]) {
+      if (typeof s.campaignId === 'string') bySession.set(s.campaignId, [...(bySession.get(s.campaignId) ?? []), s]);
+    }
+    for (const [id, d] of Object.entries(data.campaigns)) {
+      const c = d as unknown as Campaign;
+      if (!Array.isArray(c.members)) continue;
+      const ss = bySession.get(id) ?? [];
+      const extra = missingMembers(c, ss);
+      const members: CampaignMember[] = [...c.members, ...extra];
+      const attendedIds = attendedIdsOf(ss);
+      const same = !extra.length && JSON.stringify(c.attendedIds ?? []) === JSON.stringify(attendedIds);
+      if (same) continue;
+      own('campaigns')[id] = { ...d, members, memberIds: memberIdsOf(members), attendedIds };
+    }
+  }
 
   if (data.playerNotes) {
     const notes = own('playerNotes');
@@ -84,8 +111,8 @@ export function upgradeData(data: BackupData): BackupData {
   if (data.adventures) {
     const advs = own('adventures');
     for (const [id, d] of Object.entries(data.adventures)) {
-      if (!('notes' in d)) continue;
-      const { notes, ...rest } = d;
+      if (!('notes' in d) && !('duration' in d) && !('origin' in d)) continue;
+      const { notes, duration: _d, origin: _o, ...rest } = d;
       advs[id] = rest;
       if (!text(notes).trim()) continue;
       const priv = own('adventureNotes');
@@ -184,8 +211,16 @@ export function remapPlayers(data: BackupData, map: Map<string, string>): Backup
     ...d,
     masterId: m(d.masterId),
     memberIds: ms(d.memberIds),
+    ...('attendedIds' in d ? { attendedIds: ms(d.attendedIds) } : {}),
     members: Array.isArray(d.members) ? d.members.map(x => (isObj(x) ? { ...x, playerId: m(x.playerId) } : x)) : d.members,
   })));
+  // comentarios de las valoraciones: id {partida}__{jugador}
+  if (data.ratingComments) {
+    out.ratingComments = Object.fromEntries(Object.entries(data.ratingComments).map(([id, d]) => {
+      const pid = m(d.playerId) as string;
+      return [typeof d.campaignId === 'string' && typeof pid === 'string' ? `${d.campaignId}__${pid}` : id, { ...d, playerId: pid }];
+    }));
+  }
   set('sessions', each(data.sessions, d => ({
     ...d,
     memberIds: ms(d.memberIds),
@@ -206,25 +241,6 @@ export const backupFileName = (now = new Date()) => `copia-${now.toISOString().s
 export function withoutId(d: Doc): Doc {
   const { id: _i, ...rest } = d;
   return rest;
-}
-
-/**
- * Opciones de las listas (duración y origen) que usan las aventuras de la copia y no existen:
- * se añaden al importar, con el nombre de la lista por defecto si lo tiene.
- */
-export function missingOptions(lists: Pick<ListsConfig, ListName>, adventures: Record<string, Doc> = {}): Pick<ListsConfig, ListName> | null {
-  const fieldOf: Record<ListName, 'duration' | 'origin'> = { adventureDurations: 'duration', adventureOrigins: 'origin' };
-  let changed = false;
-  const out = { ...lists };
-  for (const name of Object.keys(fieldOf) as ListName[]) {
-    const used = new Set(Object.values(adventures).map(a => a[fieldOf[name]]).filter((x): x is string => typeof x === 'string' && !!x));
-    for (const id of used) {
-      if (out[name].some(o => o.id === id)) continue;
-      out[name] = [...out[name], DEFAULT_LISTS[name].find(o => o.id === id) ?? { id, label: id }];
-      changed = true;
-    }
-  }
-  return changed ? out : null;
 }
 
 /** Colecciones con imágenes pesadas (se comprimen al importar y se escriben de una en una). */

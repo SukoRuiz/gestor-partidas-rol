@@ -1,34 +1,82 @@
 /* Operaciones de partidas y sesiones que tocan varios documentos a la vez (en lote). */
 import type { Attendance, Campaign, CampaignMember, Session, WithId } from '@/domain/types';
-import { memberIdsOf, sessionMemberIds, withCharacterNames } from '@/domain/campaigns';
+import { attendedIdsOf, memberIdsOf, sessionMemberIds, withCharacterNames } from '@/domain/campaigns';
 import { characterLabel } from '@/domain/characters';
+import { ratingId } from '@/domain/ratings';
 import type { BatchOp, Data } from '@/data';
 import { campaigns, characterById, db, sessions, sessionsOf } from '@/app/state';
 
-/** Guarda los jugadores de una partida y pone al día los permisos de sus sesiones. */
-export async function saveMembers(c: WithId<Campaign>, members: CampaignMember[]): Promise<void> {
+/**
+ * Guarda los jugadores de una partida y pone al día los permisos de sus sesiones. `dropFrom`: jugadores que
+ * salen de la partida y se quitan también de la asistencia de sus sesiones (solo convocados que no vinieron, D68).
+ */
+export async function saveMembers(c: WithId<Campaign>, members: CampaignMember[], dropFrom: string[] = []): Promise<void> {
   const memberIds = memberIdsOf(members);
   const ops: BatchOp[] = [{ op: 'update', col: 'campaigns', id: c.id, data: { members: withNames(members), memberIds } }];
   for (const s of sessionsOf(c.id)) {
-    const ids = sessionMemberIds({ memberIds }, s.attendance);
-    if (!sameSet(ids, s.memberIds)) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { memberIds: ids } });
+    const attendance = Object.fromEntries(Object.entries(s.attendance ?? {}).filter(([pid]) => !dropFrom.includes(pid)));
+    const ids = sessionMemberIds({ memberIds }, attendance);
+    const dropped = Object.keys(attendance).length !== Object.keys(s.attendance ?? {}).length;
+    if (dropped) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { attendance, memberIds: ids } });
+    else if (!sameSet(ids, s.memberIds)) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { memberIds: ids } });
   }
   await db().batch(ops);
 }
 
-/** Crea o guarda una sesión (calcula sus permisos a partir de la partida y la asistencia). `newId`: id para una sesión nueva. */
-export async function saveSession(c: WithId<Campaign>, id: string | null, data: Data<Session>, newId?: string): Promise<string> {
-  const attendance: Record<string, Attendance> = {};
-  for (const [pid, a] of Object.entries(data.attendance)) attendance[pid] = a.characterId ? { present: a.present, characterId: a.characterId } : { present: a.present };
-  const clean: Data<Session> = { ...data, summary: data.summary ?? '', campaignId: c.id, attendance, memberIds: sessionMemberIds(c, attendance) };
-  if (id) { await db().repos.sessions.set(id, clean); return id; }
-  return db().repos.sessions.create(clean, newId);
+/** Asistencia limpia (sin claves vacías: la base de datos no admite `undefined`). */
+const cleanAttendance = (att: Record<string, Attendance>): Record<string, Attendance> =>
+  Object.fromEntries(Object.entries(att).map(([pid, a]) => [pid, a.characterId ? { present: a.present, characterId: a.characterId } : { present: a.present }]));
+
+/** Lote para poner al día quién ha venido a la partida (`attendedIds`, D68) si cambia con estas sesiones. */
+function attendedOp(c: WithId<Campaign>, list: Pick<Session, 'status' | 'attendance'>[]): BatchOp[] {
+  const ids = attendedIdsOf(list);
+  return sameList(ids, c.attendedIds ?? []) ? [] : [{ op: 'update', col: 'campaigns', id: c.id, data: { attendedIds: ids } }];
 }
 
-/** Borra una partida con todas sus sesiones. */
+/** Crea una sesión (con sus permisos) y pone al día quién ha venido a la partida. Devuelve su id. */
+export async function createSession(c: WithId<Campaign>, data: Data<Session>): Promise<string> {
+  const id = db().repos.sessions.newId();
+  const attendance = cleanAttendance(data.attendance);
+  const clean: Data<Session> = { ...data, summary: data.summary ?? '', campaignId: c.id, attendance, memberIds: sessionMemberIds(c, attendance) };
+  await db().batch([
+    { op: 'set', col: 'sessions', id, data: clean },
+    ...attendedOp(c, [...sessionsOf(c.id), clean]),
+  ]);
+  return id;
+}
+
+/**
+ * Cambia campos de una sesión (se guarda sola, D69). Si cambia la asistencia, recalcula sus permisos; si
+ * cambia la asistencia o el estado, pone al día quién ha venido a la partida.
+ */
+export async function patchSession(c: WithId<Campaign>, s: WithId<Session>, patch: Partial<Data<Session>>): Promise<void> {
+  const data: Partial<Data<Session>> = { ...patch };
+  if (patch.attendance) {
+    data.attendance = cleanAttendance(patch.attendance);
+    data.memberIds = sessionMemberIds(c, data.attendance);
+  }
+  const next = { ...s, ...data };
+  await db().batch([
+    { op: 'update', col: 'sessions', id: s.id, data },
+    ...(patch.attendance || patch.status ? attendedOp(c, sessionsOf(c.id).map(x => (x.id === s.id ? next : x))) : []),
+  ]);
+}
+
+/** Borra una sesión (con sus notas y fotos) y pone al día quién ha venido a la partida. */
+export async function deleteSession(c: WithId<Campaign>, s: WithId<Session>): Promise<void> {
+  await db().batch([...sessionDeleteOps(s), ...attendedOp(c, sessionsOf(c.id).filter(x => x.id !== s.id))]);
+}
+
+/** Borra una partida con todas sus sesiones y sus valoraciones. */
 export async function deleteCampaign(c: WithId<Campaign>): Promise<void> {
+  const voters = [...new Set([...(c.attendedIds ?? []), ...c.memberIds])];
   await db().batch([
     ...sessionsOf(c.id).flatMap(sessionDeleteOps),
+    ...voters.flatMap(pid => [
+      { op: 'delete' as const, col: 'ratings' as const, id: ratingId(c.id, pid) },
+      { op: 'delete' as const, col: 'ratingComments' as const, id: ratingId(c.id, pid) },
+    ]),
+    { op: 'delete', col: 'ratingTotals', id: c.id },
     { op: 'delete', col: 'campaigns', id: c.id },
   ]);
 }
@@ -68,3 +116,4 @@ export const campaignsWithCharacter = (characterId: string) =>
 /** Los jugadores, limpios y con la copia del nombre de su personaje. */
 export const withNames = (members: CampaignMember[]) => withCharacterNames(members, id => { const ch = characterById(id); return ch ? characterLabel(ch) : null; });
 const sameSet = (a: string[], b: string[] = []) => a.length === b.length && a.every(x => b.includes(x));
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
