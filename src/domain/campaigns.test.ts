@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Campaign, Session, WithId } from './types';
 import {
   memberNameUpdates, withCharacterNames,
-  byPlayer, campaignLayoutFor, frequencyLabel, lastAndNext, memberIdsOf, newCampaign, newSession, numberSessions,
-  progress, realMin, sessionMemberIds, sortCampaigns, suggestCharacter, summarize,
+  byPlayer, campaignLayoutFor, isOngoing, lastAndNext, memberIdsOf, membersWithSessionCharacters, newCampaign, newSession, numberSessions,
+  fillSessionCharacters, plannedWithout, progress, realMin, renameKey, retargetSession, sessionMemberIds, sortCampaigns, suggestCharacter, summarize,
 } from './campaigns';
 import { addDays, addMinutes, dayDiff, fmtDuration, fmtHours, fmtPct, fmtSigned, parseNumber, span, toMinutes } from './time';
 
@@ -59,12 +59,58 @@ describe('sesiones', () => {
     const m = numberSessions([a, b, x, o]);
     expect([m.get(b.id), m.get(a.id), m.get(x.id), m.get(o.id)]).toEqual([1, 2, undefined, 1]);
   });
-  it('sesión nueva: convoca a todos con su personaje y propone la hora habitual', () => {
-    const c = camp({ members: [{ playerId: 'p1', characterId: 'ch1' }, { playerId: 'p2' }], memberIds: ['p1', 'p2'], defaultStartTime: '18:00' });
-    const s = newSession(c, '2000-01-01');
+  it('sesión nueva: convoca a todos con su personaje y propone la hora de la sesión anterior', () => {
+    const c = camp({ members: [{ playerId: 'p1', characterId: 'ch1' }, { playerId: 'p2' }], memberIds: ['p1', 'p2'] });
+    const prev = [sess({ date: '1999-12-01', actualStart: '17:00' }), sess({ date: '1999-12-08', actualStart: '18:00' }), sess({ date: '1999-12-15' })];
+    const s = newSession(c, { date: '2000-01-01', sessions: prev });
     expect(s.attendance).toEqual({ p1: { present: true, characterId: 'ch1' }, p2: { present: true } });
     expect([s.actualStart, s.actualEnd, s.status]).toEqual(['18:00', '', 'played']);
-    expect(newSession(c, '2999-01-01').status).toBe('planned');
+    expect(newSession(c, { date: '2999-01-01' }).status).toBe('planned');
+    expect(newSession(c, { date: '2000-01-01' }).actualStart).toBe('');
+  });
+  it('sesión nueva: no convoca a quien tiene la ficha muerta o retirada (D74)', () => {
+    const c = camp({ members: [{ playerId: 'p1', characterId: 'ch1' }, { playerId: 'p2', characterId: 'ch2' }, { playerId: 'p3' }], memberIds: ['p1', 'p2', 'p3'] });
+    const s = newSession(c, { date: '2000-01-01', statusOf: id => (id === 'ch2' ? 'dead' : 'active') });
+    expect(Object.keys(s.attendance)).toEqual(['p1', 'p3']);
+    expect(s.memberIds).toEqual(['p1', 'p2', 'p3']);
+  });
+  it('cambiar la ficha de la partida la corrige en las sesiones, con sus apuntes (D72)', () => {
+    const s = sess({
+      attendance: { p1: { present: true, characterId: 'old' }, p2: { present: false, characterId: 'x' } },
+      characterLog: { old: 'Pierde el mapa', x: 'Nada' }, characterFate: { old: 'dead' },
+    });
+    expect(retargetSession(s, 'p1', 'new')).toEqual({
+      attendance: { p1: { present: true, characterId: 'new' }, p2: { present: false, characterId: 'x' } },
+      characterLog: { new: 'Pierde el mapa', x: 'Nada' }, characterFate: { new: 'dead' },
+    });
+    expect(retargetSession(s, 'p1', 'old')).toBeNull();
+    expect(retargetSession(s, 'p9', 'new')).toBeNull();
+    expect(retargetSession(s, 'p2', undefined)).toEqual({ attendance: { p1: { present: true, characterId: 'old' }, p2: { present: false } }, characterLog: { old: 'Pierde el mapa' } });
+    expect(renameKey({ a: 1 }, 'b', 'c')).toBeNull();
+  });
+  it('a quien no tiene ficha en la partida se le pone la de su sesión más reciente', () => {
+    const ss = [sess({ date: '2026-01-01', attendance: { p2: { present: true, characterId: 'a' } } }), sess({ date: '2026-02-01', attendance: { p2: { present: true, characterId: 'b' } } })];
+    expect(membersWithSessionCharacters({ members: [{ playerId: 'p1', characterId: 'z' }, { playerId: 'p2' }] }, ss))
+      .toEqual([{ playerId: 'p1', characterId: 'z' }, { playerId: 'p2', characterId: 'b' }]);
+    expect(membersWithSessionCharacters({ members: [{ playerId: 'p1', characterId: 'z' }] }, ss)).toBeNull();
+  });
+  it('puesta al día: pone la ficha de la partida a quien no tiene en la sesión, sin tocar las demás', () => {
+    const members = [{ playerId: 'p1', characterId: 'a' }, { playerId: 'p2', characterId: 'b' }, { playerId: 'p3' }];
+    const s = sess({ attendance: { p1: { present: true }, p2: { present: false, characterId: 'x' }, p3: { present: true } } });
+    expect(fillSessionCharacters(members, s)).toEqual({ p1: { present: true, characterId: 'a' }, p2: { present: false, characterId: 'x' }, p3: { present: true } });
+    expect(fillSessionCharacters(members, sess({ attendance: { p2: { present: true, characterId: 'x' } } }))).toBeNull();
+  });
+  it('quien muere sale de las sesiones planificadas posteriores', () => {
+    const a = sess({ date: '2026-01-01', status: 'planned', attendance: { p1: { present: true } } });
+    const b = sess({ date: '2026-03-01', status: 'planned', attendance: { p1: { present: true }, p2: { present: true } } });
+    const c2 = sess({ date: '2026-04-01', status: 'played', attendance: { p1: { present: true } } });
+    const r = plannedWithout([a, b, c2], 'p1', { date: '2026-02-01', actualStart: '' });
+    expect(r.map(x => x.s.id)).toEqual([b.id]);
+    expect(r[0]!.attendance).toEqual({ p2: { present: true } });
+    expect(plannedWithout([a, b, c2], 'p1').length).toBe(2);
+  });
+  it('en pausa cuenta como en curso', () => {
+    expect([isOngoing({ status: 'active' }), isOngoing({ status: 'paused' }), isOngoing({ status: 'finished' })]).toEqual([true, true, false]);
   });
   it('los permisos de una sesión incluyen a los invitados de fuera de la partida', () => {
     expect(sessionMemberIds({ memberIds: ['p1', 'p2'] }, { p2: { present: true }, p9: { present: false } })).toEqual(['p1', 'p2', 'p9']);
@@ -78,7 +124,7 @@ describe('sesiones', () => {
 });
 
 describe('estadísticas y avance', () => {
-  const c = camp({ id: 'c1', frequencyDays: 7 }); // empieza con su primera sesión (1 de enero)
+  const c = camp({ id: 'c1' }); // empieza con su primera sesión (1 de enero)
   const adv = { plannedHours: 40 };
   const ss = [
     sess({ date: '2026-01-01', actualStart: '18:00', actualEnd: '22:00', attendance: { p1: { present: true }, p2: { present: true } } }),
@@ -97,17 +143,13 @@ describe('estadísticas y avance', () => {
     expect(s.avgInterval).toBe(10.5);
     expect(s.sinceLast).toBe(10);
   });
-  it('avance hacia las horas de la aventura: plan a la periodicidad y estimación al ritmo real', () => {
+  it('avance hacia las horas de la aventura: estimación al ritmo real', () => {
     const p = progress(c, adv, ss, '2026-02-01');
     expect(p.target).toBe(2400);
     expect(p.pct).toBeCloseTo(0.3);
     expect(p.perSession).toBe(240); // media de las jugadas: (4 + 3 + 5) / 3
-    expect(p.plannedEnd).toBe('2026-03-05'); // 10 sesiones semanales desde el 1 de enero
-    expect(p.expectedNow).toBe(5 * 240); // 31 días → 5 sesiones previstas
-    expect(p.vsPlan).toBe(720 - 1200);
     expect(p.sessionsLeft).toBe(7); // faltan 28 h a 4 h de media
     expect(p.estEnd).toBe(addDays('2026-02-02', 63)); // próxima: 22 ene + 10,5 días; después, 6 más cada 10,5
-    expect(p.delayDays).toBeGreaterThan(0);
   });
   it('sin horas previstas en la aventura no hay avance', () => {
     expect(progress(c, { plannedHours: undefined }, ss).pct).toBeUndefined();
@@ -121,11 +163,6 @@ describe('estadísticas y avance', () => {
     const r = byPlayer(ss);
     const p2 = r.find(x => x.playerId === 'p2')!;
     expect([p2.conv, p2.pres, p2.real, p2.pct]).toEqual([2, 1, 240, 0.5]);
-  });
-  it('etiquetas de periodicidad', () => {
-    expect(frequencyLabel(14)).toBe('Quincenal');
-    expect(frequencyLabel(10)).toBe('Cada 10 días');
-    expect(frequencyLabel(0)).toBe('Irregular');
   });
 });
 

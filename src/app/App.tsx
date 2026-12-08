@@ -10,7 +10,7 @@ import { Avatar, Loading } from '@/ui/bits';
 import { ConfirmHost, Toasts } from '@/ui/feedback';
 import { HomePage } from '@/features/home/HomePage';
 import { startMemberNameSync } from '@/features/campaigns/sync';
-import { startFase11Upgrade, startLayoutUpgrade, startMasterDataUpgrade, startPrivacyUpgrade } from '@/features/settings/upgrade';
+import { startFase11Upgrade, startLayoutUpgrade, startPartidasUpgrade, startMasterDataUpgrade, startPrivacyUpgrade } from '@/features/settings/upgrade';
 import { MyContactDialog } from '@/features/players/Contact';
 import { GamesSection } from '@/features/games/GamesSection';
 import { PlayersSection } from '@/features/players/PlayersSection';
@@ -129,6 +129,7 @@ function Shell() {
   useEffect(() => startLayoutUpgrade(), []);
   // fase 11: aventuras sin duración ni origen, jugadores de sesión en su partida (D64, D68) y permiso de los admin en Ajustes (D66)
   useEffect(() => startFase11Upgrade(), []);
+  useEffect(() => startPartidasUpgrade(), []);
   useEffect(() => startPrivacyUpgrade(), []);
 
   return (

@@ -654,11 +654,38 @@ await check('partidas: crea la ficha de un jugador y pone las horas previstas de
   partySheetUrl = `${BASE}/${await open.getAttribute('href')}`;
   if (!partySheetUrl.includes('/partida/')) throw new Error('la ficha no se abre con el layout de la partida');
   await page.locator('.notice', { hasText: 'ficha asignada' }).waitFor({ state: 'detached' });
+  // datos de la partida sin calendario (D75): inicio y fin aparte; las horas previstas, en la aventura
   await page.getByRole('link', { name: 'Datos de la partida' }).click();
-  await fill('Horas previstas de la aventura', '40');
-  await page.getByRole('link', { name: /Sesiones/ }).click();
+  await page.getByRole('heading', { name: 'Aventura y mesa' }).waitFor();
+  if (await page.getByText('Periodicidad prevista').count() || await page.getByText('Calendario y horas').count()) throw new Error('sigue el calendario');
+  await page.getByLabel('Fecha de inicio').waitFor();
+  await page.getByLabel('Fecha de fin').getByText('En curso').waitFor();
+  await page.getByRole('link', { name: 'Ver la aventura' }).click();
+  await page.waitForURL(/#\/aventuras\/aventura\/.+/);
+  await fill('Horas previstas', '40');
+  await page.waitForTimeout(300);
+  await page.goto(campaignUrl);
   await expectText('de 40 h');
   await expectText('8 %'); // 3 h 15 min de 40 h
+});
+
+await check('partidas: en curso y terminadas por separado; en pausa, en rojo y entre las activas (D73)', async () => {
+  await page.getByRole('link', { name: 'Datos de la partida' }).click();
+  await page.locator('main').getByLabel('Estado').selectOption({ label: 'En pausa' });
+  await page.waitForTimeout(300);
+  await go('partidas');
+  const ongoing = page.locator('section', { has: page.getByRole('heading', { name: /^En curso/ }) });
+  await ongoing.locator('.card.card-paused', { hasText: 'Partida de prueba' }).waitFor();
+  const finished = page.locator('section', { has: page.getByRole('heading', { name: /^Terminadas/ }) });
+  await finished.locator('.card', { hasText: 'Partida terminada' }).waitFor();
+  if (await finished.getByText('Partida de prueba').count()) throw new Error('la partida en pausa sale como terminada');
+  await go('');
+  await page.locator('.card.card-paused', { hasText: 'Partida de prueba' }).waitFor(); // en el inicio, entre las activas
+  await page.goto(campaignUrl);
+  await page.getByRole('link', { name: 'Datos de la partida' }).click();
+  await page.locator('main').getByLabel('Estado').selectOption({ label: 'Activa' });
+  await page.waitForTimeout(300);
+  await page.goto(campaignUrl);
 });
 
 await check('sesiones: apuntes por personaje, histórico y de master (D65)', async () => {
@@ -666,7 +693,9 @@ await check('sesiones: apuntes por personaje, histórico y de master (D65)', asy
   await page.locator('tr', { hasText: 'Primera sesión' }).click();
   await page.waitForURL(/\/sesiones\/.+/);
   const d = page.locator('main');
-  await d.getByLabel('Personaje de Nuevo Prueba').selectOption({ index: 1 });
+  // la ficha es la de la partida, la misma en todas sus sesiones (D72): aquí solo se consulta
+  await d.locator('.att-char', { hasText: 'Personaje de Nuevo Prueba' }).waitFor();
+  if (await d.locator('select[aria-label^="Personaje de"]').count()) throw new Error('la ficha se puede cambiar en la sesión');
   await d.getByLabel('Añadir un apunte de un personaje').selectOption({ index: 1 });
   const log = d.getByLabel(/^Apunte histórico de /).first();
   await log.fill('Pierde el mapa en el puerto.');
@@ -674,12 +703,27 @@ await check('sesiones: apuntes por personaje, histórico y de master (D65)', asy
   const secret = d.getByLabel(/^Nota de master de /).first();
   await secret.fill('El mapa es falso.');
   await secret.press('Tab');
+  // se retira en esta sesión (D74): la ficha pasa a retirada y el jugador deja la partida
+  await d.getByLabel(/^Al final de la sesión, /).first().selectOption({ label: 'Se retira' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Se retira' }).click();
+  await expectText('Ficha cambiada');
   await page.waitForTimeout(500);
   await page.goto(campaignUrl);
   await page.locator('.tabs').getByRole('link', { name: 'Historia', exact: true }).click();
   const e = page.getByRole('article', { name: /Primera sesión/ });
   await e.getByText('Pierde el mapa en el puerto.').waitFor();
   await e.getByText('El mapa es falso.').waitFor();
+  await e.getByText('Se retira en esta sesión').waitFor();
+  await page.getByRole('link', { name: /^Jugadores y fichas/ }).click();
+  await page.locator('.member-row', { hasText: 'Nuevo Prueba' }).getByText('ha dejado la partida').waitFor();
+  if (await page.getByLabel('Estado de la ficha de Nuevo Prueba').inputValue() !== 'retired') throw new Error('la ficha no está retirada');
+  // y se deshace en la sesión
+  await page.locator('.tabs').getByRole('link', { name: /Sesiones/ }).click();
+  await page.locator('tr', { hasText: 'Primera sesión' }).click();
+  await page.waitForURL(/\/sesiones\/.+/);
+  await d.getByLabel(/^Al final de la sesión, /).first().selectOption({ label: 'Sigue' });
+  await expectText('La ficha vuelve a estar activa');
+  await page.waitForTimeout(300);
   // y en la historia de la ficha
   await page.goto(partySheetUrl.replace(/\/partida\/.*$/, '/historia'));
   await page.getByRole('article', { name: /Primera sesión/ }).getByText('Pierde el mapa en el puerto.').waitFor();

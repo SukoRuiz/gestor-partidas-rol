@@ -40,7 +40,7 @@ export function PlayerCampaigns({ playerId }: { playerId: string }) {
                     <td>
                       <a href={href('partidas', c.id)}><b>{c.name}</b></a>{' '}
                       {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}{' '}
-                      {c.status !== 'active' && <span class="muted small">{campaignStatusLabel(c.status)}</span>}
+                      {c.status !== 'active' && <span class={`small ${c.status === 'paused' ? 'bad' : 'muted'}`}>{campaignStatusLabel(c.status)}</span>}
                     </td>
                     <td>{c.masterId === playerId ? 'Master' : m ? 'Jugador' : 'Invitado'}</td>
                     <td>{ch ? <a href={href('fichas', ch.id, 'partida', c.id)}>{characterLabel(ch)}</a> : <span class="muted">—</span>}</td>

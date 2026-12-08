@@ -152,14 +152,14 @@ para que el histórico no cambie si alguien entra o sale del grupo.
 | `memberIds` | Copia de los `playerId` de `members` (para permisos y consultas; la mantiene la app) |
 | `attendedIds` | Jugadores presentes en alguna sesión jugada (la mantiene la app; las reglas lo usan para saber quién puede valorar, D67/D68). Todos están en `members`: quien ha jugado no se puede quitar de la partida |
 | `layoutId` | Opcional: layout de fichas (del mismo juego). Sin él, el del juego |
-| `status` | `active` · `paused` · `finished` |
-| `description` | Texto libre. La partida **no guarda fechas**: empieza con su primera sesión jugada y, si está terminada, acaba con la última (D50) |
-| `frequencyDays` | Periodicidad en días (número; 0 = irregular) |
-| `defaultStartTime` | Hora habitual `HH:MM` (se propone como inicio de las sesiones nuevas) |
+| `status` | `active` · `paused` · `finished`. En pausa cuenta como en curso (D73) |
+| `description` | Texto libre. La partida **no guarda fechas** ni calendario (D75): empieza con su primera sesión jugada y, si está terminada, acaba con la última (D50) |
 
 Las horas previstas no son de la partida sino de su aventura (`adventures.plannedHours`).
 
-El layout con el que se ve una ficha: el de la partida activa con la sesión más reciente en la que está;
+Cada jugador tiene **una ficha en la partida**, la misma en todas sus sesiones (D72).
+
+El layout con el que se ve una ficha: el de la partida en curso con la sesión más reciente en la que está;
 si no está en ninguna, el layout por defecto del juego.
 
 ## Sesión · `sessions/{id}`
@@ -169,11 +169,12 @@ si no está en ninguna, el layout por defecto del juego.
 | `campaignId` | |
 | `memberIds` | Copia de los jugadores de la partida + los de la asistencia (para permisos) |
 | `date`, `status` (`played` · `planned` · `cancelled`), `title` | Las canceladas no se numeran ni cuentan |
-| `actualStart`, `actualEnd` | Horario de juego, horas `HH:MM` (el fin puede pasar de medianoche). En una sesión planificada, el inicio es la hora prevista. La sesión no tiene horas previstas propias |
+| `actualStart`, `actualEnd` | Horario de juego, horas `HH:MM` (el fin puede pasar de medianoche). En una sesión planificada, el inicio es la hora prevista; en una nueva se propone el de la sesión anterior. La sesión no tiene horas previstas propias |
 | `breakMinutes`, `realHours` | Números opcionales: pausas a restar; o la duración real directa si no se apuntaron las horas |
-| `attendance` | `{ [playerId]: { present, characterId? } }`: los convocados; `present: false` es una ausencia |
+| `attendance` | `{ [playerId]: { present, characterId? } }`: los convocados; `present: false` es una ausencia. `characterId` es copia de la ficha del jugador en la partida (D72) |
 | `summary` | Resumen de lo que pasó: lo ven los jugadores de la partida |
 | `characterLog` | Opcional: `{ [characterId]: texto }`, **apunte histórico** de cada personaje (D65): lo ven los jugadores de la partida; sale en la historia de la partida y en la de esa ficha |
+| `characterFate` | Opcional: `{ [characterId]: 'dead' \| 'retired' }`, el personaje muere o se retira en esta sesión (D74): cambia el estado de la ficha y su jugador deja la partida. Lo ven los jugadores de la partida |
 | `photos` | Opcional: ids de `sessionImages`, en orden (máximo 10, D62) |
 
 Las notas de master de la sesión van en `sessionNotes/{sessionId}` (`{ notes, characters? }`, **privado de master**, D58): `characters` son las **notas de master por personaje** (`{ [characterId]: texto }`, D65).

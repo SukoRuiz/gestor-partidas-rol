@@ -5,7 +5,7 @@ import type { Game } from '@/domain/types';
 import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Kpi, KpiRow, Loading, PageHeader } from '@/ui/bits';
-import { summarize } from '@/domain/campaigns';
+import { isOngoing, summarize } from '@/domain/campaigns';
 import { fmtDay, fmtDuration, fmtHours, fmtRelativeDay, plural } from '@/domain/time';
 import { hitLabel, matches } from '@/domain/text';
 import { Tabs } from '@/ui/Tabs';
@@ -101,7 +101,7 @@ function GameKpis({ gameId }: { gameId: string }) {
   const ids = new Set(cs.map(c => c.id));
   const sum = summarize(sessions.value.filter(s => ids.has(s.campaignId)));
   const people = new Set(cs.flatMap(c => [c.masterId, ...c.memberIds]));
-  const active = cs.filter(c => c.status === 'active').length;
+  const active = cs.filter(isOngoing).length;
   return (
     <KpiRow>
       <Kpi label="Partidas" value={cs.length} sub={cs.length ? `${active} ${active === 1 ? 'activa' : 'activas'}` : 'ninguna todavía'} />

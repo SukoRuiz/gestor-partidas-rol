@@ -2,14 +2,15 @@
  * con los personajes, el resumen, las fotos y, para quien ve los datos de master, sus notas. */
 import { useEffect, useState } from 'preact/hooks';
 import type { Campaign, Character, WithId } from '@/domain/types';
-import { campaignHistory, characterHistory, characterNotesList, memberCharacterName, sessionCharacters, type HistoryEntry } from '@/domain/history';
+import { campaignHistory, characterHistory, characterLogList, characterNotesList, memberCharacterName, sessionCharacters, type HistoryEntry } from '@/domain/history';
+import { FATES } from '@/domain/campaigns';
 import { characterLabel } from '@/domain/characters';
 import { renderMarkdown } from '@/domain/markdown';
 import { fmtDate } from '@/domain/time';
 import { campaignById, characterById, db, hasMasterData, isStaff, sessions } from '@/app/state';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
-import { Empty, MaybeLink } from '@/ui/bits';
+import { Chip, Empty, MaybeLink } from '@/ui/bits';
 import { TextInput } from '@/ui/form';
 import { errorText, run, toast } from '@/ui/feedback';
 import { PhotoGrid } from './Photos';
@@ -49,7 +50,7 @@ function Entry({ e, c, master, highlight, characterId }: {
   const s = e.session;
   const nameOf = (id: string) => characterName(c, id);
   const chars = sessionCharacters(s, nameOf);
-  const log = characterNotesList(only(s.characterLog, characterId), nameOf);
+  const log = characterLogList(s, nameOf, characterId);
   const secret = characterNotesList(only(master?.characters, characterId), nameOf);
   const notes = master?.notes;
   const label = `Sesión ${e.number}${s.title ? ` · ${s.title}` : ''}`;
@@ -75,8 +76,10 @@ function Entry({ e, c, master, highlight, characterId }: {
         <div class="hentry-notes">
           {log.map(n => (
             <div key={n.characterId} class="char-note">
-              <div class="field-label"><Icon name="pen" size={14} /> {characterId ? 'Apunte' : n.name}</div>
-              <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />
+              <div class="field-label"><Icon name="pen" size={14} /> {characterId ? 'Apunte' : n.name}
+                {n.fate && <> <Chip tone={n.fate === 'dead' ? 'danger' : 'muted'}>{FATES.find(f => f.id === n.fate)?.verb}</Chip></>}
+              </div>
+              {n.text && <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.text) }} />}
             </div>
           ))}
         </div>

@@ -1,5 +1,5 @@
 /* Historia de una partida y de un personaje: sus sesiones jugadas, de la más antigua a la más reciente (D62). */
-import type { Campaign, Session, WithId } from './types';
+import type { Campaign, CharacterFate, Session, WithId } from './types';
 import { bySessionDate, numberSessions } from './campaigns';
 
 export interface HistoryEntry {
@@ -56,17 +56,43 @@ export function characterNotesList(notes: Record<string, string> | undefined, na
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
+export interface CharacterLogEntry extends CharacterNote {
+  /** Muere o se retira en esa sesión (D74). */
+  fate?: CharacterFate;
+}
+
+/**
+ * Apuntes históricos de una sesión junto con cómo acaba cada personaje (D74): los personajes con texto o con
+ * muerte o retirada, ordenados por nombre.
+ */
+export function characterLogList(
+  s: Pick<Session, 'characterLog' | 'characterFate'>, nameOf: (characterId: string) => string | null, onlyId?: string,
+): CharacterLogEntry[] {
+  const ids = new Set([
+    ...Object.entries(s.characterLog ?? {}).filter(([, t]) => t.trim() !== '').map(([k]) => k),
+    ...Object.keys(s.characterFate ?? {}),
+  ]);
+  return [...ids].filter(id => !onlyId || id === onlyId)
+    .map(id => {
+      const e: CharacterLogEntry = { characterId: id, name: nameOf(id) ?? 'Personaje', text: s.characterLog?.[id]?.trim() ? s.characterLog[id]! : '' };
+      const f = s.characterFate?.[id];
+      if (f) e.fate = f;
+      return e;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
 /**
  * Historia de un personaje: las sesiones jugadas en las que estuvo (presente con esa ficha) o que tienen un
- * apunte histórico suyo, agrupadas por partida. Las partidas, por su primera sesión con él; dentro, de la más
- * antigua a la más reciente.
+ * apunte histórico suyo o su muerte o retirada, agrupadas por partida. Las partidas, por su primera sesión
+ * con él; dentro, de la más antigua a la más reciente.
  */
 export function characterHistory(sessions: WithId<Session>[], characterId: string): CharacterHistory[] {
   const nums = numberSessions(sessions);
   const played = sessions
     .filter(s => s.status === 'played' && (
       Object.values(s.attendance ?? {}).some(a => a.present && a.characterId === characterId)
-      || !!s.characterLog?.[characterId]?.trim()))
+      || !!s.characterLog?.[characterId]?.trim() || !!s.characterFate?.[characterId]))
     .sort(bySessionDate);
   const groups = new Map<string, HistoryEntry[]>();
   for (const s of played) {

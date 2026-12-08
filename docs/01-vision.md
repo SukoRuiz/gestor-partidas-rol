@@ -43,7 +43,7 @@ Solo en español.
 - Al crear una partida se elige el grupo y se marcan jugadores del grupo; se pueden añadir jugadores de otros grupos.
 
 **Partidas y sesiones**
-- Todo lo que ya existe: estado, fechas, periodicidad, avance y ritmo (frente a las horas previstas de la aventura), sesiones con horario de juego, pausas y asistencia.
+- Todo lo que ya existe: estado, fechas, avance y ritmo (frente a las horas previstas de la aventura), sesiones con horario de juego, pausas y asistencia.
 - Sesión en su propia pantalla (se guarda sola) con apuntes por personaje; valoración de las partidas terminadas por sus jugadores (nota anónima y comentario para el master).
 - Nuevo: juego, aventura, grupo y master.
 

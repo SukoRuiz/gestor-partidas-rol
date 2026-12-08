@@ -6,8 +6,8 @@ import { effect } from '@preact/signals';
 import { upgradeData, type BackupData, type Doc } from '@/domain/backup';
 import type { BatchOp, CollectionName } from '@/data';
 import { adminMasterData, adventures, campaigns, db, hasMasterData, isStaff, layouts, loaded, role, sessions, sessionsOf, users } from '@/app/state';
-import { attendedIdsOf, missingMembers } from '@/domain/campaigns';
-import { saveMembers } from '@/features/campaigns/ops';
+import { attendedIdsOf, fillSessionCharacters, membersWithSessionCharacters, missingMembers } from '@/domain/campaigns';
+import { saveMembers, withNames } from '@/features/campaigns/ops';
 import { layoutNeedsRounding, roundLayoutPages } from '@/domain/layouts';
 import { toast } from '@/ui/feedback';
 
@@ -153,4 +153,46 @@ export function startPrivacyUpgrade(): () => void {
       .then(() => { if (on) toast('El permiso de los admin para ver los datos de master está ahora en Ajustes'); })
       .catch(e => { privacyDone = false; console.error('No se ha podido pasar el permiso de los admin a Ajustes', e); });
   });
+}
+
+/* ---------- partidas sin calendario y ficha fija por partida (D72, D75) ---------- */
+
+let partidasDone = false;
+/**
+ * Lo hace el primer admin o master que entra:
+ *  - quita la periodicidad y la hora habitual de las partidas (D75);
+ *  - a quien no tiene ficha en la partida le pone la de su sesión más reciente, y en las sesiones pone la
+ *    ficha de la partida a quien no tenía ninguna (D72). Las fichas distintas ya apuntadas no se tocan.
+ */
+export function startPartidasUpgrade(): () => void {
+  return effect(() => {
+    if (partidasDone || !isStaff.value || !['campaigns', 'sessions', 'characters'].every(k => loaded.value[k])) return;
+    partidasDone = true;
+    upgradePartidas()
+      .then(n => { if (n) toast(`Datos puestos al día: ${n === 1 ? 'una partida' : `${n} partidas`} (sin calendario, fichas en las sesiones)`); })
+      .catch(e => { partidasDone = false; console.error('No se han podido poner al día las partidas', e); });
+  });
+}
+
+async function upgradePartidas(): Promise<number> {
+  let n = 0;
+  for (const c of campaigns.value) {
+    const ops: BatchOp[] = [];
+    const d = raw(c);
+    if ('frequencyDays' in d || 'defaultStartTime' in d) {
+      ops.push({ op: 'update', col: 'campaigns', id: c.id, data: { frequencyDays: undefined, defaultStartTime: undefined } as never });
+    }
+    const ss = sessionsOf(c.id);
+    const fixed = membersWithSessionCharacters(c, ss);
+    const members = fixed ?? c.members;
+    if (fixed) ops.push({ op: 'update', col: 'campaigns', id: c.id, data: { members: withNames(fixed) } });
+    for (const s of ss) {
+      const attendance = fillSessionCharacters(members, s);
+      if (attendance) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { attendance } });
+    }
+    if (!ops.length) continue;
+    await db().batch(ops);
+    n++;
+  }
+  return n;
 }

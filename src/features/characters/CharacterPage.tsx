@@ -13,7 +13,7 @@ import { campaignById, campaigns, characterById, characters, db, gameById, isSta
 import { CharacterHistoryView } from '@/features/history/History';
 import { Tabs } from '@/ui/Tabs';
 import { campaignLayoutFor } from '@/domain/campaigns';
-import { campaignsWithCharacter, detachCharacterOps } from '@/features/campaigns/ops';
+import { campaignsWithCharacter, detachCharacterOps, setCharacterStatus } from '@/features/campaigns/ops';
 import { href, navigate } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { PagerSeg, ZoomSeg, realScale, type Zoom } from '@/ui/viewer';
@@ -318,9 +318,10 @@ function SheetInfoDialog({ c, onClose }: { c: WithId<Character>; onClose: () => 
           <label class="field-main">
             <span class="field-label">Estado</span>
             <select class="input" value={c.status}
-              onChange={e => void run(() => db().repos.characters.update(c.id, { status: (e.currentTarget as HTMLSelectElement).value as CharacterStatus }), 'Estado cambiado')}>
+              onChange={e => void run(() => setCharacterStatus(c, (e.currentTarget as HTMLSelectElement).value as CharacterStatus), 'Estado cambiado')}>
               {STATUS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
+            <span class="field-hint">Muerta o retirada: el jugador deja sus partidas en curso con esta ficha (no se le convoca más). Si pasa en una sesión, mejor márcalo en su apunte de la sesión.</span>
           </label>
         </div>
         <div class="row end"><button type="button" class="btn btn-primary" onClick={onClose}>Hecho</button></div>

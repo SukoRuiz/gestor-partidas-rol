@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Session, WithId } from './types';
-import { campaignHistory, characterHistory, characterNotesList, memberCharacterName, sessionCharacters } from './history';
+import { campaignHistory, characterHistory, characterLogList, characterNotesList, memberCharacterName, sessionCharacters } from './history';
 
 let n = 0;
 const ses = (campaignId: string, date: string, extra: Partial<Session> = {}): WithId<Session> => ({
@@ -61,5 +61,16 @@ describe('historia', () => {
       { characterId: 'c1', name: 'Borin', text: 'Pierde un ojo' },
     ]);
     expect(characterNotesList(undefined, () => null)).toEqual([]);
+  });
+
+  it('apuntes con cómo acaba cada personaje (D74), y la muerte cuenta en su historia', () => {
+    const s = ses('k1', '2026-05-01', { characterLog: { c1: 'Enloquece', c2: '  ' }, characterFate: { c1: 'retired', c3: 'dead' } });
+    const names: Record<string, string> = { c1: 'Borin', c3: 'Aldara' };
+    expect(characterLogList(s, id => names[id] ?? null)).toEqual([
+      { characterId: 'c3', name: 'Aldara', text: '', fate: 'dead' },
+      { characterId: 'c1', name: 'Borin', text: 'Enloquece', fate: 'retired' },
+    ]);
+    expect(characterLogList(s, id => names[id] ?? null, 'c1').length).toBe(1);
+    expect(characterHistory([s], 'c3').length).toBe(1);
   });
 });

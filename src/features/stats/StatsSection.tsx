@@ -2,7 +2,7 @@
  * `StatsPanel` se usa también dentro de un juego o de una partida, con parte del ámbito fijo. */
 import { useState } from 'preact/hooks';
 import type { CharacterStatus, WithId, Campaign, Session } from '@/domain/types';
-import { byPlayer, campaignPeriod, campaignStatusLabel, CAMPAIGN_STATUS, frequencyLabel, progress, sessionStatusLabel, summarize, bySessionDate, numberSessions, realMin, attendanceList } from '@/domain/campaigns';
+import { byPlayer, campaignPeriod, campaignStatusLabel, CAMPAIGN_STATUS, progress, sessionStatusLabel, summarize, bySessionDate, numberSessions, realMin, attendanceList } from '@/domain/campaigns';
 import {
   applyScope, breakdown, byMonth, charactersByStatus, hoursByPlayerAndGame, isEmptyScope, masterRanking, progressSeries, sessionSeries,
   yearsOf, type StatsScope,
@@ -119,7 +119,7 @@ function StatsView({ scope }: { scope: StatsScope }) {
         <Tile label="Horas jugadas" value={fmtHours(sum.withReal ? sum.real : null)} sub={sum.avgReal != null ? `media ${fmtDuration(sum.avgReal)} por sesión` : 'sin datos'} />
         <Tile label="Asistencia" value={fmtPct(sum.attendance)} sub={sum.convocations ? `${sum.presences} de ${sum.convocations} convocados` : 'sin datos'} />
         <Tile label="Periodicidad" value={sum.medInterval != null ? `${fmtNum(sum.medInterval, 0)} días` : '—'}
-          sub={[one ? `prevista: ${frequencyLabel(one.frequencyDays).toLowerCase()}` : sum.medInterval != null ? 'mediana entre sesiones' : '', sum.maxInterval != null && `hueco máx. ${sum.maxInterval} días`].filter(Boolean).join(' · ') || ' '} />
+          sub={[sum.medInterval != null ? 'mediana entre sesiones' : '', sum.maxInterval != null && `hueco máx. ${sum.maxInterval} días`].filter(Boolean).join(' · ') || ' '} />
         <Tile label="Última sesión" value={sum.last ? fmtDay(sum.last, now) : '—'} sub={[sum.last && fmtRelativeDay(sum.last, now), next && `próxima ${fmtDay(next.date, now)}`].filter(Boolean).join(' · ') || ' '} />
       </div>
       {missing > 0 && <p class="muted small" style={{ marginTop: '0' }}>{missing === 1 ? 'Una sesión jugada no tiene' : `${missing} sesiones jugadas no tienen`} horario de juego y no cuenta{missing === 1 ? '' : 'n'} en las horas.</p>}
@@ -164,7 +164,7 @@ function OneProgress({ c }: { c: WithId<Campaign> }) {
     <section class="panel stats-panel">
       <h2><Icon name="campaigns" />Avance de la aventura <span class="muted small">(toda la partida)</span></h2>
       {ps.target == null ? (
-        <p class="muted">La aventura no tiene horas previstas. Ponlas en <a href={href('partidas', c.id, 'datos')}>los datos de la partida</a> para ver el avance.</p>
+        <p class="muted">La aventura no tiene horas previstas.{isStaff.value && adv && <> Ponlas en <a href={href('aventuras', 'aventura', adv.id)}>la aventura</a> para ver el avance.</>}</p>
       ) : (
         <>
           <Legend items={[
@@ -178,7 +178,6 @@ function OneProgress({ c }: { c: WithId<Campaign> }) {
             {fmtHours(pr.real)} de {fmtNum(ps.target)} h ({fmtPct(pr.pct)})
             {pr.done ? ' · horas previstas cumplidas' : <>
               {pr.estEnd && <> · al ritmo actual acaba el <b class="text">{fmtDate(pr.estEnd)}</b></>}
-              {pr.plannedEnd && <> · con la periodicidad prevista, el {fmtDate(pr.plannedEnd)}</>}
             </>}
           </p>
         </>

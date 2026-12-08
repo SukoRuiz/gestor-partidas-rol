@@ -303,20 +303,21 @@ export interface Campaign extends Meta {
   attendedIds?: string[];
   /** Layout de las fichas; vacío = el del juego por defecto. */
   layoutId?: string;
+  /** En pausa cuenta como en curso (activa) a todos los efectos; solo se marca aparte (D73). */
   status: CampaignStatus;
   description: string;
-  /** Días entre sesiones previstos (0 = irregular). */
-  frequencyDays: number;
-  /** Hora habitual de inicio ("HH:MM") o vacío. */
-  defaultStartTime: string;
 }
 
 export type SessionStatus = 'played' | 'planned' | 'cancelled';
 
 export interface Attendance {
   present: boolean;
+  /** Copia de la ficha del jugador en la partida (la misma en todas las sesiones, D72). La mantiene la app. */
   characterId?: string;
 }
+
+/** Cómo acaba un personaje en una sesión (D74): muere o se retira, y deja la partida. */
+export type CharacterFate = 'dead' | 'retired';
 
 /** sessions/{id}: un día de juego de una partida. */
 export interface Session extends Meta {
@@ -326,7 +327,7 @@ export interface Session extends Meta {
   date: string;
   status: SessionStatus;
   title: string;
-  /** Horario de juego: horas "HH:MM" o vacío (el inicio se propone con la hora habitual de la partida). */
+  /** Horario de juego: horas "HH:MM" o vacío (el inicio se propone con el de la sesión anterior). */
   actualStart: string;
   actualEnd: string;
   breakMinutes?: number;
@@ -343,6 +344,11 @@ export interface Session extends Meta {
    * Los ven los jugadores de la partida; salen en la historia de la partida y en la de esa ficha (D65).
    */
   characterLog?: Record<string, string>;
+  /**
+   * Personajes que mueren o se retiran en esta sesión ({ ficha: cómo acaba }, D74). Al marcarlo cambia el
+   * estado de la ficha y el jugador deja de convocarse. Lo ven los jugadores de la partida (sale en la historia).
+   */
+  characterFate?: Record<string, CharacterFate>;
 }
 
 /** sessionImages/{id}: una foto de una sesión (JPEG comprimido), aparte por tamaño. La ven quienes ven la sesión. */

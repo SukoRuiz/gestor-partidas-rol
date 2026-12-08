@@ -1,7 +1,7 @@
 /* Estadísticas: filtros (ámbito), agrupaciones, series por mes y por sesión, rankings.
  * Se apoya en campaigns.ts (horas, asistencia, avance). Todo son cálculos puros. */
 import type { Adventure, Campaign, Character, CharacterStatus, Session, WithId } from './types';
-import { bySessionDate, numberSessions, progress, realMin, summarize, type Summary } from './campaigns';
+import { bySessionDate, isOngoing, numberSessions, progress, realMin, summarize, type Summary } from './campaigns';
 import { addDays, dayDiff, today } from './time';
 
 /** Qué se mira. Vacío = todo. `year` ("2026") limita las sesiones, no las partidas. */
@@ -113,7 +113,7 @@ export function breakdown<C extends WithId<Campaign>>(campaigns: C[], sessions: 
     const ids = new Set(cs.map(c => c.id));
     return {
       key, campaigns: cs.length,
-      active: cs.filter(c => c.status === 'active').length,
+      active: cs.filter(isOngoing).length,
       finished: cs.filter(c => c.status === 'finished').length,
       sum: summarize(sessions.filter(s => ids.has(s.campaignId)), now),
     };
@@ -176,7 +176,7 @@ export function masterRanking(campaigns: WithId<Campaign>[], sessions: Session[]
     if (!c.masterId) continue;
     const e = m.get(c.masterId) ?? { masterId: c.masterId, campaigns: 0, active: 0, finished: 0, played: 0, real: 0, players: 0, last: null, ids: new Set(), who: new Set() };
     e.campaigns++;
-    if (c.status === 'active') e.active++;
+    if (isOngoing(c)) e.active++;
     if (c.status === 'finished') e.finished++;
     e.ids.add(c.id);
     for (const p of c.memberIds) e.who.add(p);
@@ -218,7 +218,7 @@ export function progressSeries(c: WithId<Campaign>, adv: Pick<Adventure, 'planne
   const last = points.at(-1);
   const estimate = !pr.done && pr.estEnd && target != null && last
     ? [{ date: last.date, hours: last.hours }, { date: pr.estEnd, hours: target }] : null;
-  const dates = [points[0]?.date, last?.date, estimate?.[1]?.date, pr.plannedEnd, now].filter((d): d is string => !!d).sort();
+  const dates = [points[0]?.date, last?.date, estimate?.[1]?.date, now].filter((d): d is string => !!d).sort();
   return { pr, points, start: dates[0] ?? now, end: dates.at(-1) ?? now, target, estimate };
 }
 

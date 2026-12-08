@@ -56,7 +56,7 @@ añaden los que faltan) y los ajustes (`config`) no se importan. Las copias anti
 | `players` (`name`, `contact`, `notes`, `active`) | `players` (`name`, `active`) + `playerNotes` (`contact`, `notes`) |
 | — | **Un grupo** con todos los jugadores (D23) |
 | `campaigns` | `campaigns` + `gameId` + **una aventura independiente por partida** (mismo nombre) + `groupId` + `masterId` + `memberIds` |
-| `campaigns.frequency`, `defaultStart` | `frequencyDays`, `defaultStartTime` |
+| `campaigns.frequency`, `defaultStart` | Ya no se usan (D75) |
 | Objetivo de horas de la partida | `plannedHours` de **su aventura** (D40). La duración prevista por sesión y el horario previsto de las sesiones no se migran |
 | Master de las partidas | Su jugador con `isMaster: true` (D41) |
 | `campaigns.status` (`activa`, `en pausa`, `terminada`) | `active`, `paused`, `finished` |

@@ -722,3 +722,22 @@ a.chip:hover { border-color: var(--c-gold); }
 .ly-tools .seg[aria-label="Páginas"] .seg-select { flex: 1; max-width: none; }
 .seg-icons button { padding: 5px 8px; }
 .ly-panel-fixed { gap: 6px; padding: var(--sp-2) var(--sp-3); }
+
+/* Datos de la campaña, el arco y la aventura de una partida */
+.adv-info { display: flex; flex-direction: column; gap: var(--sp-3); }
+.adv-info-block { border: 1px solid var(--c-border); border-radius: var(--r-md); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
+.adv-info-arc { border-left: 3px solid var(--c-gold); padding-left: var(--sp-3); margin-top: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-1); }
+
+/* Jugadores cuya ficha ha muerto o se ha retirado: han dejado la partida (D74) */
+.member-row.member-out > :not(select):not(.icon-btn), .item.item-out { opacity: .55; }
+.member-status { width: 120px; flex: none; }
+@media (max-width: 700px) { .member-status { order: 6; } }
+
+/* Partida en pausa (D73) */
+.card.card-paused { border-color: color-mix(in srgb, var(--c-red) 60%, var(--c-border)); }
+
+/* Cómo acaba un personaje en una sesión (D74) */
+.fate-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.fate-row select { max-width: 200px; }
+.att-char { width: min(260px, 40vw); }
+@media (max-width: 700px) { .att-char { width: 100%; order: 5; } }

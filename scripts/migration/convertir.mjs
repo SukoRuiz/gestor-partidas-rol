@@ -213,7 +213,6 @@ for (const c of src.campaigns ?? []) {
   campaigns[c.id] = { ...created(c),
     name: c.name || 'Sin nombre', gameId, adventureId, groupId, masterId, members, memberIds: [...new Set(members.map(m => m.playerId))],
     status: CAMPAIGN_STATUS[c.status] ?? 'active', description: c.description || '',
-    frequencyDays: num(c.frequency) ?? 0, defaultStartTime: c.defaultStart || '',
     ...(c.layoutId && layouts[c.layoutId] && c.layoutId !== game.defaultLayoutId ? { layoutId: c.layoutId } : {}),
   };
 }

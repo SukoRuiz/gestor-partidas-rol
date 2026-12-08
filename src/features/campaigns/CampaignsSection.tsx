@@ -1,7 +1,7 @@
 /* Partidas: lista con filtros, tarjeta de cada partida y alta de partidas nuevas. */
 import { useState } from 'preact/hooks';
 import type { Campaign, CampaignMember, CampaignStatus, WithId } from '@/domain/types';
-import { CAMPAIGN_STATUS, campaignStatusLabel, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
+import { CAMPAIGN_STATUS, campaignStatusLabel, isOngoing, lastAndNext, newAdventure, newCampaign, progress, sortCampaigns, suggestCharacter } from '@/domain/campaigns';
 import { adventurePath, sagaOrder } from '@/domain/sagas';
 import { fmtDay, fmtHours, fmtNum, fmtPct, fmtRelativeDay, parseNumber, plural } from '@/domain/time';
 import { characterLabel } from '@/domain/characters';
@@ -76,7 +76,20 @@ export function CampaignList({ gameId, groupId }: { gameId?: string; groupId?: s
           </Empty>
         </div>
       ) : (
-        <div class="cards cards-wide">{list.map(c => <CampaignCard key={c.id} c={c} />)}</div>
+        <>
+          {list.some(isOngoing) && (
+            <section class="stack">
+              <h2 class="section-title"><Icon name="campaigns" />En curso <span class="muted small">· {list.filter(isOngoing).length}</span></h2>
+              <div class="cards cards-wide">{list.filter(isOngoing).map(c => <CampaignCard key={c.id} c={c} />)}</div>
+            </section>
+          )}
+          {list.some(c => !isOngoing(c)) && (
+            <section class="stack">
+              <h2 class="section-title"><Icon name="check" />Terminadas <span class="muted small">· {list.filter(c => !isOngoing(c)).length}</span></h2>
+              <div class="cards cards-wide">{list.filter(c => !isOngoing(c)).map(c => <CampaignCard key={c.id} c={c} />)}</div>
+            </section>
+          )}
+        </>
       )}
       {creating && <NewCampaignDialog gameId={gid} groupId={kid} onClose={() => setCreating(false)} />}
     </>
@@ -99,7 +112,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
   const played = pr.sum.played;
   const tone = CAMPAIGN_STATUS.find(s => s.id === c.status)?.tone;
   return (
-    <a class="card" href={href('partidas', c.id)} style={{ opacity: c.status === 'finished' ? 0.75 : 1 }}>
+    <a class={`card ${c.status === 'paused' ? 'card-paused' : ''}`} href={href('partidas', c.id)} style={{ opacity: c.status === 'finished' ? 0.75 : 1 }}>
       <span class="card-bar" style={{ background: g?.color }} />
       <div class="row wrap">
         {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
@@ -119,7 +132,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
       )}
       <div class="small card-foot">
         <span>{plural(played, 'sesión', 'sesiones')}{pr.sum.withReal ? ` · ${fmtHours(pr.sum.real)}` : ''}</span>
-        {next ? <span class="gold">Próxima: {fmtDay(next.date)}{next.actualStart || c.defaultStartTime ? ` · ${next.actualStart || c.defaultStartTime}` : ''}</span>
+        {next ? <span class="gold">Próxima: {fmtDay(next.date)}{next.actualStart ? ` · ${next.actualStart}` : ''}</span>
           : last ? <span class="muted">Última: {fmtRelativeDay(last)}</span> : <span class="muted">Sin sesiones</span>}
       </div>
     </a>
@@ -130,7 +143,7 @@ export function CampaignCard({ c }: { c: WithId<Campaign> }) {
 
 const NEW_ADV = '__new__';
 
-/** Opciones de aventura de un juego: las independientes y, aparte, las de cada campaña en su orden. */
+/** Opciones de aventura de un juego: las independientes y, aparte, las de cada campaña en su orden (con su arco). */
 export function AdventureOptions({ gameId }: { gameId: string }) {
   const singles = adventures.value.filter(a => a.gameId === gameId && !a.sagaId);
   const gs = sagas.value.filter(s => s.gameId === gameId);
@@ -141,7 +154,10 @@ export function AdventureOptions({ gameId }: { gameId: string }) {
         const list = sagaOrder(s, adventures.value);
         return list.length > 0 && (
           <optgroup key={s.id} label={`Campaña: ${s.name}`}>
-            {list.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {list.map(a => {
+              const arc = s.hasArcs ? s.arcs.find(x => x.id === a.arcId) : undefined;
+              return <option key={a.id} value={a.id}>{arc ? `${arc.name} › ${a.name}` : a.name}</option>;
+            })}
           </optgroup>
         );
       })}

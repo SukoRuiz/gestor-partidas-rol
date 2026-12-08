@@ -2,12 +2,12 @@
  * asistencia, resumen, apuntes por personaje (históricos y de master, D65), fotos y notas de master.
  * Se guarda sola, como el resto de pantallas. El jugador la ve sin poder cambiar nada. */
 import { useEffect, useState } from 'preact/hooks';
-import type { Campaign, Session, SessionNotes, SessionStatus, WithId } from '@/domain/types';
-import { SESSION_STATUS, attendanceList, bySessionDate, numberSessions, realMin, sessionStatusLabel, suggestCharacter } from '@/domain/campaigns';
+import type { Campaign, CharacterFate, Session, SessionNotes, SessionStatus, WithId } from '@/domain/types';
+import { FATES, SESSION_STATUS, attendanceList, bySessionDate, fateLabel, numberSessions, realMin, sessionStatusLabel, suggestCharacter } from '@/domain/campaigns';
 import { fmtDate, fmtDuration } from '@/domain/time';
-import { characterLabel } from '@/domain/characters';
+import { characterLabel, statusLabel } from '@/domain/characters';
 import { byName } from '@/domain/text';
-import { characterNotesList, memberCharacterName, MAX_SESSION_PHOTOS } from '@/domain/history';
+import { characterLogList, memberCharacterName, MAX_SESSION_PHOTOS } from '@/domain/history';
 import { renderMarkdown } from '@/domain/markdown';
 import { characterById, characters, db, gameById, hasMasterData, isStaff, playerName, players, sessionsOf } from '@/app/state';
 import { href, navigate } from '@/app/router';
@@ -18,7 +18,7 @@ import { DateTimeInput, Field, NumberInput, TextInput } from '@/ui/form';
 import { confirmDialog, done, errorText, run, toast } from '@/ui/feedback';
 import { SESSION_PHOTO, compressImage, pickImages } from '@/lib/images';
 import { Photo, PhotoGrid, PhotoViewer, rememberPhoto } from '@/features/history/Photos';
-import { deleteSession, patchSession, saveMembers } from './ops';
+import { deleteSession, patchSession, saveMembers, setFate } from './ops';
 
 /** Notas de master de una sesión (null = cargando o sin acceso). */
 function useSessionNotes(id: string): WithId<SessionNotes> | null | undefined {
@@ -113,7 +113,7 @@ function AttendancePanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
   const ids = Object.keys(s.attendance ?? {}).sort((a, b) => playerName(a).localeCompare(playerName(b), 'es'));
   const members = c.members.map(m => m.playerId).filter(p => !(p in (s.attendance ?? {})));
   const others = players.value.filter(p => p.active && !c.memberIds.includes(p.id)).sort(byName);
-  const setAtt = (pid: string, patch: { present?: boolean; characterId?: string }) =>
+  const setAtt = (pid: string, patch: { present?: boolean }) =>
     void run(() => patchSession(c, s, { attendance: { ...s.attendance, [pid]: { ...s.attendance[pid]!, ...patch } } }));
   const removeAtt = (pid: string) => {
     const attendance = { ...s.attendance };
@@ -122,7 +122,8 @@ function AttendancePanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
   };
   const add = async (pid: string) => {
     const m = c.members.find(x => x.playerId === pid);
-    const characterId = m?.characterId ?? suggestCharacter(pid, c.gameId, characters.value);
+    // la ficha es la de la partida (D72); a quien entra nuevo se le propone su ficha activa, en la partida y aquí
+    const characterId = m ? m.characterId : suggestCharacter(pid, c.gameId, characters.value);
     if (!m) {
       // de fuera de la partida: primero entra en la partida (no puede haber jugadores de sesión que no sean de la partida, D68)
       const members = [...c.members, characterId ? { playerId: pid, characterId } : { playerId: pid }]
@@ -140,7 +141,6 @@ function AttendancePanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
       <div class="att-list">
         {ids.map(pid => {
           const a = s.attendance[pid]!;
-          const mine = characters.value.filter(ch => ch.playerId === pid && ch.gameId === c.gameId);
           const cur = a.characterId ? characterById(a.characterId) : null;
           return (
             <div key={pid} class={`att-row ${a.present ? '' : 'absent'}`}>
@@ -148,12 +148,12 @@ function AttendancePanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
                 <input type="checkbox" checked={a.present} onChange={e => setAtt(pid, { present: (e.currentTarget as HTMLInputElement).checked })} />
                 <span>{playerName(pid)}</span>
               </label>
-              <select class="input input-sm" aria-label={`Personaje de ${playerName(pid)}`} value={a.characterId ?? ''}
-                onChange={e => setAtt(pid, { characterId: (e.currentTarget as HTMLSelectElement).value || undefined })}>
-                <option value="">— sin ficha —</option>
-                {mine.map(ch => <option key={ch.id} value={ch.id}>{characterLabel(ch)}</option>)}
-                {a.characterId && !mine.some(ch => ch.id === a.characterId) && <option value={a.characterId}>{cur ? characterLabel(cur) : '(ficha borrada)'}</option>}
-              </select>
+              {/* la ficha es la de la partida, la misma en todas las sesiones (D72): aquí solo se consulta */}
+              <span class="att-char" aria-label={`Personaje de ${playerName(pid)}`}>
+                {cur ? <>{characterLabel(cur)}{cur.status !== 'active' && <span class="muted small"> · {statusLabel(cur.status).toLowerCase()}</span>}</>
+                  : a.characterId ? <span class="muted">(ficha borrada)</span>
+                    : <span class="muted">Sin ficha · <a href={href('partidas', c.id, 'jugadores')}>asígnala en la partida</a></span>}
+              </span>
               {cur ? (
                 <a class="icon-btn" href={href('fichas', cur.id, 'partida', c.id)} title="Abrir la ficha" aria-label={`Abrir la ficha de ${characterLabel(cur)}`}><Icon name="sheets" size={18} /></a>
               ) : <span class="icon-btn" />}
@@ -165,10 +165,14 @@ function AttendancePanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
       <select class="input input-sm" style={{ maxWidth: '340px' }} value="" disabled={!members.length && !others.length} aria-label="Añadir jugador a esta sesión"
         onChange={e => { const v = (e.currentTarget as HTMLSelectElement).value; if (v) void add(v); }}>
         <option value="">{members.length || others.length ? 'Añadir jugador a esta sesión…' : 'No hay más jugadores'}</option>
-        {members.length > 0 && <optgroup label="De la partida">{members.map(p => <option key={p} value={p}>{playerName(p)}</option>)}</optgroup>}
+        {members.length > 0 && <optgroup label="De la partida">{members.map(p => {
+          const ch = c.members.find(m => m.playerId === p)?.characterId;
+          const st = ch ? characterById(ch)?.status : undefined;
+          return <option key={p} value={p}>{playerName(p)}{st && st !== 'active' ? ` (ficha ${statusLabel(st).toLowerCase()})` : ''}</option>;
+        })}</optgroup>}
         {others.length > 0 && <optgroup label="Otros (entran también en la partida)">{others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
       </select>
-      <p class="muted small" style={{ marginBottom: '0' }}>Marca solo a los que jugaron: los desmarcados cuentan como ausencias. Quita con ✕ a quien no estaba convocado. Quien juega una sesión es siempre jugador de la partida.</p>
+      <p class="muted small" style={{ marginBottom: '0' }}>Marca solo a los que jugaron: los desmarcados cuentan como ausencias. Quita con ✕ a quien no estaba convocado. Quien juega una sesión es siempre jugador de la partida, con la misma ficha en todas sus sesiones: se cambia en «Jugadores y fichas» de la partida.</p>
     </section>
   );
 }
@@ -180,6 +184,7 @@ function sessionCharacterIds(s: Session, notes: SessionNotes | null | undefined)
   const ids = new Set<string>();
   for (const a of Object.values(s.attendance ?? {})) if (a.characterId) ids.add(a.characterId);
   for (const k of Object.keys(s.characterLog ?? {})) ids.add(k);
+  for (const k of Object.keys(s.characterFate ?? {})) ids.add(k);
   for (const k of Object.keys(notes?.characters ?? {})) ids.add(k);
   return [...ids];
 }
@@ -191,7 +196,19 @@ function CharacterNotesPanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session>
   useEffect(() => setOpened([]), [s.id]);
   const nameOf = (id: string) => { const ch = characterById(id); return ch ? characterLabel(ch) : memberCharacterName(c, id) ?? 'Personaje'; };
   const all = sessionCharacterIds(s, notes).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es'));
-  const has = (id: string) => !!s.characterLog?.[id]?.trim() || !!notes?.characters?.[id]?.trim();
+  const has = (id: string) => !!s.characterLog?.[id]?.trim() || !!notes?.characters?.[id]?.trim() || !!s.characterFate?.[id];
+  const changeFate = async (id: string, v: string) => {
+    const fate = (v || null) as CharacterFate | null;
+    if (fate) {
+      const ok = await confirmDialog({
+        title: `${nameOf(id)}: ${fateLabel(fate).toLowerCase()}`,
+        message: `La ficha pasa a «${fate === 'dead' ? 'Muerta' : 'Retirada'}» y su jugador deja la partida: no se le convoca a las sesiones nuevas y sale de las planificadas después de esta. Cuenta el motivo en el apunte histórico.\nSe puede deshacer volviendo a poner «Sigue».`,
+        confirm: fateLabel(fate),
+      });
+      if (!ok) return;
+    }
+    await run(() => setFate(c, s, id, fate), fate ? 'Ficha cambiada' : 'La ficha vuelve a estar activa');
+  };
   const shown = all.filter(id => has(id) || opened.includes(id));
   const free = all.filter(id => !shown.includes(id));
   const color = gameById(c.gameId)?.color;
@@ -207,6 +224,7 @@ function CharacterNotesPanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session>
       <p class="muted small" style={{ marginTop: '0' }}>
         Lo que le pasó a un personaje en esta sesión (p. ej. «le cortan una pierna»). El <b>apunte histórico</b> lo ven los jugadores de la
         partida y sale en la historia de la partida y en la de esa ficha; la <b>nota de master</b>, solo los masters.
+        Si el personaje <b>muere o se retira</b>, márcalo en «Al final de la sesión» y cuenta el motivo en el apunte.
       </p>
       {all.length === 0 && <p class="muted small">Nadie de la asistencia tiene ficha en esta sesión.</p>}
       <div class="stack">
@@ -219,6 +237,14 @@ function CharacterNotesPanel({ c, s }: { c: WithId<Campaign>; s: WithId<Session>
                 <b class="grow">{ch ? <a href={href('fichas', id, 'historia')}>{nameOf(id)}</a> : nameOf(id)}</b>
                 {ch?.playerId && <span class="muted small">{playerName(ch.playerId)}</span>}
               </div>
+              <label class="fate-row small">
+                <span class="field-label">Al final de la sesión</span>
+                <select class="input input-sm" aria-label={`Al final de la sesión, ${nameOf(id)}`} value={s.characterFate?.[id] ?? ''}
+                  onChange={e => void changeFate(id, (e.currentTarget as HTMLSelectElement).value)}>
+                  <option value="">Sigue</option>
+                  {FATES.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
+                </select>
+              </label>
               <div class={master ? 'grid2' : ''}>
                 <Field label="Apunte histórico" hint="Lo ven los jugadores de la partida">
                   <TextInput multiline rows={3} value={s.characterLog?.[id] ?? ''} ariaLabel={`Apunte histórico de ${nameOf(id)}`}
@@ -345,7 +371,7 @@ function MasterNotesPanel({ id }: { id: string }) {
 
 function ReadOnlySession({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) {
   const nameOf = (id: string) => { const ch = characterById(id); return ch ? characterLabel(ch) : memberCharacterName(c, id); };
-  const log = characterNotesList(s.characterLog, nameOf);
+  const log = characterLogList(s, nameOf);
   const r = realMin(s);
   return (
     <div class="grid">
@@ -363,7 +389,11 @@ function ReadOnlySession({ c, s }: { c: WithId<Campaign>; s: WithId<Session> }) 
         {s.summary?.trim() ? <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(s.summary) }} /> : <p class="muted">Sin resumen.</p>}
         {log.length > 0 && (
           <div class="stack-sm" style={{ marginTop: 'var(--sp-3)' }}>
-            {log.map(n => <p key={n.characterId} style={{ margin: '0' }}><b>{n.name}:</b> {n.text}</p>)}
+            {log.map(n => (
+              <p key={n.characterId} style={{ margin: '0' }}>
+                <b>{n.name}:</b> {n.fate && <Chip tone={n.fate === 'dead' ? 'danger' : 'muted'}>{fateLabel(n.fate)}</Chip>} {n.text}
+              </p>
+            ))}
           </div>
         )}
         <PhotoGrid ids={s.photos ?? []} label="la sesión" />

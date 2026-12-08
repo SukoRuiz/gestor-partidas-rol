@@ -108,13 +108,13 @@ describe('jugadores de sesión y de partida (D68)', () => {
 
   it('partida de la siguiente aventura: mismos jugadores, con su ficha si sigue activa', () => {
     const base = { ...newCampaign({ name: 'K', gameId: 'g1', adventureId: 'cap1', groupId: 'k', masterId: 'm', layoutId: 'l1',
-      members: [{ playerId: 'p1', characterId: 'c1' }, { playerId: 'p2', characterId: 'c2' }, { playerId: 'p3' }] }), frequencyDays: 14, defaultStartTime: '18:00', status: 'finished' as const };
+      members: [{ playerId: 'p1', characterId: 'c1' }, { playerId: 'p2', characterId: 'c2' }, { playerId: 'p3' }] }), status: 'finished' as const };
     const ch = (id: string, playerId: string, status: Character['status'], updatedAt = ''): WithId<Character> =>
       ({ id, gameId: 'g1', playerId, name: id, status, values: {}, updatedAt });
     const chars = [ch('c1', 'p1', 'active'), ch('c2', 'p2', 'dead'), ch('c2b', 'p2', 'active'), ch('c3', 'p3', 'active')];
     const n = nextCampaignData(base, adv('cap2'), chars);
     expect(n).toMatchObject({
-      name: 'cap2', adventureId: 'cap2', groupId: 'k', masterId: 'm', layoutId: 'l1', status: 'active', frequencyDays: 14, defaultStartTime: '18:00',
+      name: 'cap2', adventureId: 'cap2', groupId: 'k', masterId: 'm', layoutId: 'l1', status: 'active',
       members: [{ playerId: 'p1', characterId: 'c1' }, { playerId: 'p2', characterId: 'c2b' }, { playerId: 'p3', characterId: 'c3' }],
       memberIds: ['p1', 'p2', 'p3'],
     });

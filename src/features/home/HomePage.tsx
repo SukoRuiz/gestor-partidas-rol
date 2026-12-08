@@ -4,7 +4,7 @@ import { later } from '@/features/ratings/Ratings';
 import { href } from '@/app/router';
 import { Icon } from '@/ui/Icon';
 import { Chip } from '@/ui/bits';
-import { byPlayer, bySessionDate, summarize } from '@/domain/campaigns';
+import { byPlayer, bySessionDate, isOngoing, summarize } from '@/domain/campaigns';
 import { characterLabel } from '@/domain/characters';
 import type { Session, WithId } from '@/domain/types';
 import { fmtDate, fmtDay, fmtHours, fmtPct, fmtRelativeDay, plural, today } from '@/domain/time';
@@ -20,7 +20,7 @@ export function HomePage() {
   const activePlayers = players.value.filter(p => p.active);
   const now = today();
   const upcoming = sessions.value.filter(s => s.status === 'planned' && s.date >= now).sort(bySessionDate).slice(0, 6);
-  const active = campaignsSorted().filter(c => c.status === 'active');
+  const active = campaignsSorted().filter(isOngoing);
   const year = now.slice(0, 4);
   const yearSum = summarize(sessions.value.filter(s => s.date.startsWith(year)));
   const nextOne = upcoming[0];
@@ -33,7 +33,7 @@ export function HomePage() {
           <h1>Hola, {name}</h1>
           <div class="muted">
             {nextOne && nextCampaign
-              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.actualStart || nextCampaign.defaultStartTime ? ` a las ${nextOne.actualStart || nextCampaign.defaultStartTime}` : ''}.</>
+              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.actualStart ? ` a las ${nextOne.actualStart}` : ''}.</>
               : active.length ? `${active.length} ${active.length === 1 ? 'partida activa' : 'partidas activas'}, sin sesiones planificadas.` : 'Sin partidas activas.'}
           </div>
         </div>
@@ -97,7 +97,7 @@ function UpcomingList({ list, now, playerId }: { list: WithId<Session>[]; now: s
             <span class="date-box" style={{ background: g?.color }}><small>{fmtDate(s.date, { weekday: 'short' })}</small>{fmtDate(s.date, { day: 'numeric', month: 'short' })}</span>
             <span class="item-text">
               <b>{c?.name ?? 'Partida'}</b>
-              <span>{[fmtRelativeDay(s.date, now), s.actualStart || c?.defaultStartTime, mine?.characterName && `con ${mine.characterName}`,
+              <span>{[fmtRelativeDay(s.date, now), s.actualStart, mine?.characterName && `con ${mine.characterName}`,
                 !playerId && c && groupById(c.groupId)?.name, c && `master ${playerName(c.masterId)}`].filter(Boolean).join(' · ')}</span>
             </span>
           </a>
@@ -116,7 +116,7 @@ function PlayerHome({ name }: { name: string }) {
   const nextOne = upcoming[0];
   const nextCampaign = nextOne ? campaignById(nextOne.campaignId) : null;
   const all = campaignsSorted();
-  const active = all.filter(c => c.status === 'active');
+  const active = all.filter(isOngoing);
   const order = (st: string) => (st === 'active' ? 0 : 1);
   const mine = characters.value.filter(ch => ch.playerId === pid)
     .sort((a, b) => order(a.status) - order(b.status) || characterLabel(a).localeCompare(characterLabel(b), 'es'));
@@ -130,7 +130,7 @@ function PlayerHome({ name }: { name: string }) {
           <h1>Hola, {name}</h1>
           <div class="muted">
             {nextOne && nextCampaign
-              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.actualStart || nextCampaign.defaultStartTime ? ` a las ${nextOne.actualStart || nextCampaign.defaultStartTime}` : ''}.</>
+              ? <>Próxima sesión: <b class="text">{nextCampaign.name}</b>, {fmtRelativeDay(nextOne.date, now)}{nextOne.actualStart ? ` a las ${nextOne.actualStart}` : ''}.</>
               : active.length ? `Juegas en ${plural(active.length, 'partida activa', 'partidas activas')}, sin sesiones planificadas.` : 'Ahora mismo no juegas en ninguna partida activa.'}
           </div>
         </div>

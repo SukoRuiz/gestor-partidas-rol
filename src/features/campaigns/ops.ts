@@ -1,10 +1,12 @@
 /* Operaciones de partidas y sesiones que tocan varios documentos a la vez (en lote). */
-import type { Attendance, Campaign, CampaignMember, Session, WithId } from '@/domain/types';
-import { attendedIdsOf, memberIdsOf, sessionMemberIds, withCharacterNames } from '@/domain/campaigns';
+import type { Attendance, Campaign, CampaignMember, Character, CharacterFate, CharacterStatus, Session, WithId } from '@/domain/types';
+import {
+  attendedIdsOf, isOngoing, memberIdsOf, plannedWithout, renameKey, retargetSession, sessionMemberIds, withCharacterNames,
+} from '@/domain/campaigns';
 import { characterLabel } from '@/domain/characters';
 import { ratingId } from '@/domain/ratings';
 import type { BatchOp, Data } from '@/data';
-import { campaigns, characterById, db, sessions, sessionsOf } from '@/app/state';
+import { campaigns, characterById, db, hasMasterData, sessions, sessionsOf } from '@/app/state';
 
 /**
  * Guarda los jugadores de una partida y pone al día los permisos de sus sesiones. `dropFrom`: jugadores que
@@ -20,6 +22,67 @@ export async function saveMembers(c: WithId<Campaign>, members: CampaignMember[]
     if (dropped) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { attendance, memberIds: ids } });
     else if (!sameSet(ids, s.memberIds)) ops.push({ op: 'update', col: 'sessions', id: s.id, data: { memberIds: ids } });
   }
+  await db().batch(ops);
+}
+
+/**
+ * Cambia la ficha de un jugador en la partida (D72). Es una corrección: vale para todas sus sesiones, y sus
+ * apuntes, notas de master y cómo acaba pasan a la ficha nueva (las notas, solo si se ven los datos de master).
+ */
+export async function changeMemberCharacter(c: WithId<Campaign>, playerId: string, characterId: string | undefined): Promise<void> {
+  const old = c.members.find(m => m.playerId === playerId)?.characterId;
+  const members = c.members.map(m => (m.playerId === playerId ? (characterId ? { playerId, characterId } : { playerId }) : m));
+  const ops: BatchOp[] = [{ op: 'update', col: 'campaigns', id: c.id, data: { members: withNames(members), memberIds: memberIdsOf(members) } }];
+  for (const s of sessionsOf(c.id)) {
+    const patch = retargetSession(s, playerId, characterId);
+    if (!patch) continue;
+    ops.push({ op: 'update', col: 'sessions', id: s.id, data: patch });
+    if (old && hasMasterData.value) {
+      const notes = await db().repos.sessionNotes.get(s.id);
+      const chars = renameKey(notes?.characters, old, characterId);
+      if (chars) ops.push({ op: 'update', col: 'sessionNotes', id: s.id, data: { characters: chars } });
+    }
+  }
+  await db().batch(ops);
+}
+
+/** Lotes para sacar a un jugador de las sesiones planificadas de una partida (su ficha muere o se retira, D74). */
+function leavePlannedOps(c: WithId<Campaign>, playerId: string, after?: Pick<Session, 'date' | 'actualStart'>): BatchOp[] {
+  return plannedWithout(sessionsOf(c.id), playerId, after).map(({ s, attendance }) => (
+    { op: 'update' as const, col: 'sessions' as const, id: s.id, data: { attendance, memberIds: sessionMemberIds(c, attendance) } }));
+}
+
+/**
+ * Cambia el estado de una ficha (desde la ficha o desde «Jugadores y fichas»). Si muere o se retira, su
+ * jugador sale de las sesiones planificadas de las partidas en curso en las que juega con ella (D74).
+ */
+export async function setCharacterStatus(ch: WithId<Character>, status: CharacterStatus): Promise<void> {
+  const ops: BatchOp[] = [{ op: 'update', col: 'characters', id: ch.id, data: { status } }];
+  if (status !== 'active') {
+    for (const c of campaigns.value) {
+      const m = c.members.find(x => x.characterId === ch.id);
+      if (m && isOngoing(c)) ops.push(...leavePlannedOps(c, m.playerId));
+    }
+  }
+  await db().batch(ops);
+}
+
+/**
+ * Marca (o quita) que un personaje muere o se retira en una sesión (D74): cambia el estado de su ficha y su
+ * jugador sale de las sesiones planificadas posteriores. Al quitarlo, la ficha vuelve a estar activa.
+ */
+export async function setFate(c: WithId<Campaign>, s: WithId<Session>, characterId: string, fate: CharacterFate | null): Promise<void> {
+  const prev = s.characterFate?.[characterId];
+  const map = { ...(s.characterFate ?? {}) };
+  if (fate) map[characterId] = fate;
+  else delete map[characterId];
+  const ops: BatchOp[] = [{ op: 'update', col: 'sessions', id: s.id, data: { characterFate: map } }];
+  const ch = characterById(characterId);
+  if (ch && fate && ch.status !== fate) ops.push({ op: 'update', col: 'characters', id: ch.id, data: { status: fate } });
+  if (ch && !fate && prev && ch.status === prev) ops.push({ op: 'update', col: 'characters', id: ch.id, data: { status: 'active' } });
+  const pid = Object.entries(s.attendance ?? {}).find(([, a]) => a.characterId === characterId)?.[0]
+    ?? c.members.find(m => m.characterId === characterId)?.playerId;
+  if (fate && pid) ops.push(...leavePlannedOps(c, pid, s).filter(o => o.id !== s.id));
   await db().batch(ops);
 }
 

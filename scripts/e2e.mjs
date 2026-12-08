@@ -55,12 +55,10 @@ const seed = {
     name: 'Partida de ejemplo', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: 'demo-k1', masterId: 'demo-p3',
     members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }, { playerId: 'demo-p2', characterId: 'demo-c2' }],
     memberIds: ['demo-p1', 'demo-p2'], status: 'active', description: '',
-    frequencyDays: 7, defaultStartTime: '18:00',
   },
   'campaigns/demo-cp2': {
     name: 'Partida ajena', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: '', masterId: 'demo-p3',
     members: [{ playerId: 'demo-p2' }], memberIds: ['demo-p2'], status: 'active', description: '',
-    frequencyDays: 7, defaultStartTime: '18:00',
   },
   'sessions/demo-s1': {
     campaignId: 'demo-cp1', memberIds: ['demo-p1', 'demo-p2'], date: '2026-01-08', status: 'played', title: 'Primera sesión',
@@ -77,7 +75,6 @@ const seed = {
   'campaigns/demo-cp3': {
     name: 'Partida terminada', gameId: 'demo-g1', adventureId: 'demo-a1', groupId: '', masterId: 'demo-p3',
     members: [{ playerId: 'demo-p1', characterId: 'demo-c1' }], memberIds: ['demo-p1'], attendedIds: ['demo-p1'], status: 'finished', description: '',
-    frequencyDays: 7, defaultStartTime: '18:00',
   },
   'sessions/demo-s3': {
     campaignId: 'demo-cp3', memberIds: ['demo-p1'], date: '2025-11-06', status: 'played', title: 'Final',
