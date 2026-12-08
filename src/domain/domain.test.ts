@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byName, initials, isValidEmail, matches, normalize, normalizeEmail, slugify, uniqueKey } from './text';
+import { byName, hitLabel, initials, isValidEmail, matches, normalize, normalizeEmail, slugify, uniqueKey } from './text';
 import {
   fieldsPatch, groupsOf, moveField, moveGroup, newColumn, newField, parseBulkFields, parseKind, renameGroup, zoneKindsFor,
 } from './fields';
@@ -13,6 +13,12 @@ describe('texto', () => {
     expect(matches('Laia Pérez', 'perez la')).toBe(true);
     expect(matches('Laia Pérez', 'marta')).toBe(false);
     expect(matches('lo que sea', '')).toBe(true);
+  });
+  it('explica qué coincide entre nombres relacionados', () => {
+    expect(hitLabel('ficha', ['Ana Bruja', 'Bruno', 'Bruja Ana'], 'bruja')).toBe('ficha «Ana Bruja» y 1 más');
+    expect(hitLabel('ficha', ['Ana', 'Ana'], 'ana')).toBe('ficha «Ana»');
+    expect(hitLabel('ficha', ['Ana'], 'marta')).toBeNull();
+    expect(hitLabel('ficha', ['Ana'], '  ')).toBeNull();
   });
   it('crea identificadores legibles', () => {
     expect(slugify('Vigor: reserva actual')).toBe('vigor-reserva-actual');

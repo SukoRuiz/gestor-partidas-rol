@@ -111,7 +111,7 @@ export function CampaignPage({ id }: { id: string }) {
         </>}
         sub={<>
           {saga && <><Icon name="book" size={14} /> <MaybeLink to={staff ? href('aventuras', 'campana', saga.id) : null}><b>{saga.name}</b></MaybeLink>{arc && <> › {arc.name}</>} › </>}
-          {adv && (adv.name !== c.name || saga) && <>Aventura <b>{adv.name}</b> · </>}
+          {adv && (adv.name !== c.name || saga || staff) && <>Aventura <MaybeLink to={staff ? href('aventuras', 'aventura', adv.id) : null}><b>{adv.name}</b></MaybeLink> · </>}
           {group ? <>Grupo <MaybeLink to={staff ? href('grupos', group.id) : null}><b>{group.name}</b></MaybeLink> · </> : null}
           Master <MaybeLink to={staff ? href('jugadores', c.masterId) : null}><b>{playerName(c.masterId)}</b></MaybeLink>
           {when && <> · {when}</>}

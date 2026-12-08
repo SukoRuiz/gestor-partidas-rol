@@ -1,9 +1,9 @@
 /* Grupos de jugadores: lista y ficha del grupo con sus miembros. */
 import { useState } from 'preact/hooks';
-import { db, groupById, groups, loaded, playerById, players } from '@/app/state';
+import { characters, db, groupById, groups, loaded, playerById, players } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
-import type { Group } from '@/domain/types';
-import { byName } from '@/domain/text';
+import type { Group, WithId } from '@/domain/types';
+import { byName, hitLabel, matches } from '@/domain/text';
 import { plural } from '@/domain/time';
 import { Icon } from '@/ui/Icon';
 import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
@@ -14,25 +14,52 @@ import { CampaignList } from '@/features/campaigns/CampaignsSection';
 import { campaignsOfGroup } from '@/features/campaigns/ops';
 import { statsHref } from '@/features/stats/StatsSection';
 
+/** Qué coincide con la búsqueda dentro de un grupo: sus jugadores, sus fichas y sus partidas. */
+function groupHit(g: WithId<Group>, q: string): string | null {
+  return hitLabel('jugador', g.playerIds.map(p => playerById(p)?.name ?? ''), q)
+    ?? hitLabel('personaje', characters.value.filter(c => !!c.playerId && g.playerIds.includes(c.playerId)).map(c => c.name), q)
+    ?? hitLabel('partida', campaignsOfGroup(g.id).map(c => c.name), q);
+}
+
 export function GroupsSection() {
+  const [q, setQ] = useState('');
+  const [fState, setState] = useState<'' | 'active' | 'inactive'>('');
   if (!loaded.value.groups || !loaded.value.players) return <Loading />;
   const id = route.value.id;
   const create = async () => {
     const nid = await run(() => db().repos.groups.create({ name: 'Nuevo grupo', description: '', active: true, playerIds: [] }));
     if (nid) navigate('grupos', nid);
   };
+  const rows = groups.value
+    .filter(g => !fState || (fState === 'active') === g.active)
+    .map(g => ({ g, own: !q || matches(`${g.name} ${g.description}`, q), hit: q ? groupHit(g, q) : null }))
+    .filter(r => r.own || r.hit);
   return (
     <>
       <PageHeader title="Grupos" sub="Grupos de amigos con los que juegas. Al crear una partida se elige el grupo y sus jugadores."
         actions={<button class="btn btn-primary" onClick={create}><Icon name="plus" />Nuevo grupo</button>} />
+      <div class={`row wrap filters split-filters ${id ? 'has-detail' : ''}`}>
+        <input class="input filter-search" type="search" placeholder="Buscar grupo, jugador, personaje o partida" aria-label="Buscar grupos" value={q}
+          onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} />
+        <select class="input" aria-label="Estado del grupo" value={fState} onChange={e => setState((e.currentTarget as HTMLSelectElement).value as '' | 'active' | 'inactive')}>
+          <option value="">Activos e inactivos</option>
+          <option value="active">Solo activos</option>
+          <option value="inactive">Solo inactivos</option>
+        </select>
+      </div>
       <div class={`split ${id ? 'has-detail' : ''}`}>
         <aside class="panel split-list" aria-label="Lista de grupos">
           <div class="items">
-            {groups.value.length === 0 && <p class="muted small">Todavía no hay grupos.</p>}
-            {groups.value.map(g => (
+            {groups.value.length === 0 ? <p class="muted small">Todavía no hay grupos.</p>
+              : rows.length === 0 && <p class="muted small">Ningún grupo coincide con la búsqueda.</p>}
+            {rows.map(({ g, own, hit }) => (
               <a key={g.id} class={`item ${g.id === id ? 'on' : ''} ${g.active ? '' : 'off'}`} href={href('grupos', g.id)}>
                 <Avatar name={g.name} color="var(--c-panel-2)" />
-                <span class="item-text"><b>{g.name}</b><span>{[plural(g.playerIds.length, 'jugador', 'jugadores'), plural(campaignsOfGroup(g.id).length, 'partida', 'partidas'), g.active ? '' : 'inactivo'].filter(Boolean).join(' · ')}</span></span>
+                <span class="item-text">
+                  <b>{g.name}</b>
+                  <span>{[plural(g.playerIds.length, 'jugador', 'jugadores'), plural(campaignsOfGroup(g.id).length, 'partida', 'partidas'), g.active ? '' : 'inactivo'].filter(Boolean).join(' · ')}</span>
+                  {!own && hit && <span class="item-hit">Coincide: {hit}</span>}
+                </span>
               </a>
             ))}
           </div>

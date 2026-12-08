@@ -1,6 +1,7 @@
 /* Marco de la app: pantallas de acceso, barra de iconos, barra superior y la sección actual. */
 import { useEffect, useState } from 'preact/hooks';
 import { Fragment, type ComponentType } from 'preact';
+import { createPortal } from 'preact/compat';
 import { authUser, isAdmin, isStaff, me, myName, signIn, signOut, startError, status } from './state';
 import { href, route } from './router';
 import { Icon, type IconName } from '@/ui/Icon';
@@ -189,7 +190,8 @@ function UserMenu() {
           <button class="popup-item" role="menuitem" onClick={signOut}><Icon name="logout" />Cerrar sesión</button>
         </div>
       )}
-      {contact && m.playerId && <MyContactDialog playerId={m.playerId} onClose={() => setContact(false)} />}
+      {/* fuera de la barra superior (su desenfoque encerraría la ventana arriba): centrada en la pantalla */}
+      {contact && m.playerId && createPortal(<MyContactDialog playerId={m.playerId} onClose={() => setContact(false)} />, document.body)}
     </div>
   );
 }

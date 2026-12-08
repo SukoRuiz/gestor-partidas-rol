@@ -90,6 +90,21 @@ export function PageHeader({ title, sub, chips, actions, back, top }: {
   );
 }
 
+/** Fila de cifras (debajo del título de una página). */
+export function KpiRow({ children }: { children: ComponentChildren }) {
+  return <div class="kpi-row">{children}</div>;
+}
+
+export function Kpi({ label, value, sub }: { label: string; value: ComponentChildren; sub?: ComponentChildren }) {
+  return (
+    <div class="kpi-tile">
+      <small>{label}</small>
+      <b>{value}</b>
+      {sub ? <span class="muted small">{sub}</span> : null}
+    </div>
+  );
+}
+
 /** Enlace solo si hay destino (p. ej. secciones que el jugador no puede abrir); si no, texto. */
 export function MaybeLink({ to, children, class: cls }: { to?: string | null; children: ComponentChildren; class?: string }) {
   return to ? <a class={cls} href={to}>{children}</a> : <span class={cls}>{children}</span>;

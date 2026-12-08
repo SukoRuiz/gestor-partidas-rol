@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { characters, db, groups, hasMasterData, isStaff, loaded, playerById, players, users } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
 import type { Player, WithId } from '@/domain/types';
-import { matches } from '@/domain/text';
+import { hitLabel, matches } from '@/domain/text';
 import type { BatchOp } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { Avatar, Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
@@ -22,7 +22,10 @@ export async function createPlayer(name: string): Promise<string | undefined> {
   return run(() => db().repos.players.create({ name: name.trim() || 'Nuevo jugador', active: true }));
 }
 
+interface PlayerFilter { q: string; groupId: string; role: '' | 'master' }
+
 export function PlayersSection() {
+  const [f, setF] = useState<PlayerFilter>({ q: '', groupId: '', role: '' });
   if (!loaded.value.players) return <Loading />;
   const id = route.value.id;
   return (
@@ -30,8 +33,21 @@ export function PlayersSection() {
       <PageHeader title="Jugadores" sub="Personas con las que juegas, en cualquier grupo. Un jugador también puede ser master."
         actions={<button class="btn btn-primary" onClick={async () => { const nid = await createPlayer(''); if (nid) navigate('jugadores', nid); }}>
           <Icon name="plus" />Nuevo jugador</button>} />
+      <div class={`row wrap filters split-filters ${id ? 'has-detail' : ''}`}>
+        <input class="input filter-search" type="search" placeholder="Buscar jugador, grupo, personaje o partida" aria-label="Buscar jugador" value={f.q}
+          onInput={e => setF({ ...f, q: (e.currentTarget as HTMLInputElement).value })} />
+        <select class="input" aria-label="Grupo" value={f.groupId} onChange={e => setF({ ...f, groupId: (e.currentTarget as HTMLSelectElement).value })}>
+          <option value="">Todos los grupos</option>
+          {groups.value.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+          <option value="-">Sin grupo</option>
+        </select>
+        <select class="input" aria-label="Papel" value={f.role} onChange={e => setF({ ...f, role: (e.currentTarget as HTMLSelectElement).value as '' | 'master' })}>
+          <option value="">Jugadores y masters</option>
+          <option value="master">Solo masters</option>
+        </select>
+      </div>
       <div class={`split ${id ? 'has-detail' : ''}`}>
-        <PlayerList selected={id} />
+        <PlayerList selected={id} f={f} />
         <div class="split-detail">
           {id ? <PlayerDetail id={id} /> : (
             <div class="panel"><Empty icon="players" title="Elige un jugador">O crea uno nuevo con «Nuevo jugador».</Empty></div>
@@ -42,22 +58,35 @@ export function PlayersSection() {
   );
 }
 
-function PlayerList({ selected }: { selected?: string }) {
-  const [q, setQ] = useState('');
-  const groupNames = (pid: string) => groups.value.filter(g => g.playerIds.includes(pid)).map(g => g.name).join(', ');
-  const list = players.value.filter(p => matches(p.name, q));
+/** Qué coincide con la búsqueda en lo relacionado con un jugador: sus grupos, sus personajes y sus partidas. */
+function playerHit(pid: string, q: string): string | null {
+  return hitLabel('grupo', groups.value.filter(g => g.playerIds.includes(pid)).map(g => g.name), q)
+    ?? hitLabel('personaje', characters.value.filter(c => c.playerId === pid).map(c => c.name), q)
+    ?? hitLabel('partida', campaignsOfPlayer(pid).map(c => c.name), q);
+}
+
+function PlayerList({ selected, f }: { selected?: string; f: PlayerFilter }) {
+  const groupsOf = (pid: string) => groups.value.filter(g => g.playerIds.includes(pid));
+  const rows = players.value
+    .filter(p => (!f.role || p.isMaster) && (!f.groupId || (f.groupId === '-' ? !groupsOf(p.id).length : groupsOf(p.id).some(g => g.id === f.groupId))))
+    .map(p => ({ p, own: !f.q || matches(p.name, f.q), hit: f.q ? playerHit(p.id, f.q) : null }))
+    .filter(r => r.own || r.hit);
+  const list = rows.map(r => r.p);
+  const hits = new Map(rows.filter(r => !r.own && r.hit).map(r => [r.p.id, r.hit!]));
   const active = list.filter(p => p.active);
   const inactive = list.filter(p => !p.active);
   const row = (p: WithId<Player>) => (
     <a key={p.id} class={`item ${p.id === selected ? 'on' : ''} ${p.active ? '' : 'off'}`} href={href('jugadores', p.id)}>
       <Avatar name={p.name} />
-      <span class="item-text"><b>{p.name}</b><span>{[p.isMaster && 'Master', groupNames(p.id) || 'Sin grupo'].filter(Boolean).join(' · ')}</span></span>
+      <span class="item-text">
+        <b>{p.name}</b>
+        <span>{[p.isMaster && 'Master', groupsOf(p.id).map(g => g.name).join(', ') || 'Sin grupo'].filter(Boolean).join(' · ')}</span>
+        {hits.has(p.id) && <span class="item-hit">Coincide: {hits.get(p.id)}</span>}
+      </span>
     </a>
   );
   return (
     <aside class="panel split-list" aria-label="Lista de jugadores">
-      <input class="input" type="search" placeholder="Buscar jugador…" value={q} aria-label="Buscar jugador"
-        onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} style={{ marginBottom: 'var(--sp-3)' }} />
       <div class="items">
         {list.length === 0 && <p class="muted small">{players.value.length ? 'Nadie coincide con la búsqueda.' : 'Todavía no hay jugadores.'}</p>}
         {active.map(row)}

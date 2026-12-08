@@ -126,6 +126,24 @@ export function sagaProgress(
   }).sort((a, b) => b.real - a.real);
 }
 
+export type Placement = Pick<Adventure, 'sagaId' | 'arcId' | 'order'>;
+
+/**
+ * Cambios para poner una aventura en una campaña (y arco) o sacarla (sin `saga`: pasa a independiente).
+ * Si cambia de sitio, va al final de su nuevo bloque; si no, conserva su orden. El arco solo vale si la
+ * campaña tiene arcos y existe. Las claves con `undefined` se quitan al guardar.
+ */
+export function placePatch(
+  adv: WithId<Pick<Adventure, 'sagaId' | 'arcId' | 'order'>>, saga: WithId<Saga> | null, arcId: string | undefined,
+  adventures: WithId<Pick<Adventure, 'sagaId' | 'arcId' | 'order'>>[],
+): Placement {
+  if (!saga) return { sagaId: undefined, arcId: undefined, order: undefined };
+  const arc = saga.hasArcs && arcId && saga.arcs.some(a => a.id === arcId) ? arcId : undefined;
+  const moved = adv.sagaId !== saga.id || (adv.arcId ?? '') !== (arc ?? '') || adv.order == null;
+  const block = adventures.filter(a => a.id !== adv.id && a.sagaId === saga.id && (!saga.hasArcs || a.arcId === arc));
+  return { sagaId: saga.id, arcId: arc, order: moved ? nextOrder(block) : adv.order };
+}
+
 /** Campaña y arco de una aventura (para mostrar «Campaña › Arco»). */
 export function adventurePath(adv: Pick<Adventure, 'sagaId' | 'arcId'> | null | undefined, sagaOf: (id: string) => WithId<Saga> | null) {
   const saga = adv?.sagaId ? sagaOf(adv.sagaId) : null;

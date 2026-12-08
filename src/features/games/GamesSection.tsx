@@ -4,7 +4,10 @@ import { href, navigate, route } from '@/app/router';
 import type { Game } from '@/domain/types';
 import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
-import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
+import { Chip, Empty, IconButton, Kpi, KpiRow, Loading, PageHeader } from '@/ui/bits';
+import { summarize } from '@/domain/campaigns';
+import { fmtDay, fmtDuration, fmtHours, fmtRelativeDay, plural } from '@/domain/time';
+import { hitLabel, matches } from '@/domain/text';
 import { Tabs } from '@/ui/Tabs';
 import { ColorPicker, Field, SWATCHES, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, run, toast } from '@/ui/feedback';
@@ -15,7 +18,8 @@ import { CharacterList } from '@/features/characters/CharactersSection';
 import { StyleEditor } from '@/features/styles/StyleEditor';
 import { DEFAULT_TEXT_STYLE } from '@/domain/textStyle';
 import { nameField } from '@/domain/characters';
-import { adventures, characters, layoutsOf } from '@/app/state';
+import { adventures, campaigns, characters, layoutsOf, sagas, sessions } from '@/app/state';
+import { useState } from 'preact/hooks';
 import { AdventuresTab } from '@/features/adventures/AdventuresTab';
 import { CampaignList } from '@/features/campaigns/CampaignsSection';
 import { StatsPanel } from '@/features/stats/StatsSection';
@@ -36,18 +40,41 @@ async function createGame() {
   if (id) navigate('juegos', id, 'datos'); // un juego nuevo empieza por su nombre
 }
 
+/** Qué coincide con la búsqueda dentro de un juego (aparte de su nombre): aventuras, campañas, partidas y fichas. */
+function gameHits(gameId: string, q: string): string[] {
+  return [
+    hitLabel('aventura', adventures.value.filter(a => a.gameId === gameId).map(a => a.name), q),
+    hitLabel('campaña', sagas.value.filter(s => s.gameId === gameId).map(s => s.name), q),
+    hitLabel('partida', campaigns.value.filter(c => c.gameId === gameId).map(c => c.name), q),
+    hitLabel('ficha', characters.value.filter(c => c.gameId === gameId).map(c => c.name), q),
+  ].filter((x): x is string => !!x);
+}
+
 function GamesList() {
+  const [q, setQ] = useState('');
   if (!loaded.value.games) return <Loading />;
-  const list = games.value;
+  const all = games.value;
+  const rows = all.map(g => {
+    const own = !q || matches(`${g.name} ${g.shortName} ${g.description}`, q);
+    return { g, own, hits: q ? gameHits(g.id, q) : [] };
+  }).filter(r => r.own || r.hits.length);
   return (
     <>
       <PageHeader title="Juegos" sub="Cada juego define los campos de sus fichas, sus layouts y sus aventuras."
         actions={<button class="btn btn-primary" onClick={createGame}><Icon name="plus" />Nuevo juego</button>} />
-      {list.length === 0 ? (
+      {all.length > 0 && (
+        <div class="row wrap filters">
+          <input class="input filter-search" type="search" placeholder="Buscar juego, aventura, campaña, partida o personaje" aria-label="Buscar juegos" value={q}
+            onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} />
+        </div>
+      )}
+      {all.length === 0 ? (
         <div class="panel"><Empty icon="games" title="Todavía no hay juegos">Crea el primero con «Nuevo juego».</Empty></div>
+      ) : rows.length === 0 ? (
+        <div class="panel"><Empty icon="search" title="Nada coincide con la búsqueda" /></div>
       ) : (
         <div class="cards">
-          {list.map(g => (
+          {rows.map(({ g, hits }) => (
             <a key={g.id} class="card" href={href('juegos', g.id)} style={{ opacity: g.active ? 1 : 0.6 }}>
               <span class="card-bar" style={{ background: g.color }} />
               <div class="row wrap">
@@ -56,11 +83,35 @@ function GamesList() {
               </div>
               <h3>{g.name}</h3>
               <div class="muted small">{g.fields.length} campos de ficha · {g.playerEditableKeys.length} editables por el jugador</div>
+              {hits.length > 0 && <div class="small gold">Coincide: {hits.join(' · ')}</div>}
             </a>
           ))}
         </div>
       )}
     </>
+  );
+}
+
+/** Cifras del juego (una fila bajo su nombre, D71). */
+function GameKpis({ gameId }: { gameId: string }) {
+  const chars = characters.value.filter(c => c.gameId === gameId);
+  const advs = adventures.value.filter(a => a.gameId === gameId);
+  const nSagas = sagas.value.filter(s => s.gameId === gameId).length;
+  const cs = campaignsOfGame(gameId);
+  const ids = new Set(cs.map(c => c.id));
+  const sum = summarize(sessions.value.filter(s => ids.has(s.campaignId)));
+  const people = new Set(cs.flatMap(c => [c.masterId, ...c.memberIds]));
+  const active = cs.filter(c => c.status === 'active').length;
+  return (
+    <KpiRow>
+      <Kpi label="Partidas" value={cs.length} sub={cs.length ? `${active} ${active === 1 ? 'activa' : 'activas'}` : 'ninguna todavía'} />
+      <Kpi label="Aventuras" value={advs.length} sub={nSagas ? plural(nSagas, 'campaña', 'campañas') : 'sin campañas'} />
+      <Kpi label="Fichas" value={chars.length} sub={`${chars.filter(c => c.status === 'active').length} activas`} />
+      <Kpi label="Sesiones jugadas" value={sum.played} sub={sum.upcoming.length ? plural(sum.upcoming.length, 'planificada', 'planificadas') : undefined} />
+      <Kpi label="Horas jugadas" value={fmtHours(sum.withReal ? sum.real : null)} sub={sum.avgReal != null ? `media ${fmtDuration(sum.avgReal)}` : undefined} />
+      <Kpi label="Personas" value={people.size} sub="masters y jugadores" />
+      <Kpi label="Última sesión" value={sum.last ? fmtDay(sum.last) : '—'} sub={sum.last ? fmtRelativeDay(sum.last) : undefined} />
+    </KpiRow>
   );
 }
 
@@ -136,6 +187,8 @@ Si solo quieres ocultarlo, desmarca «Activo».`,
       <PageHeader back={href('juegos')} title={g.name}
         chips={<><Chip color={g.color}>{g.shortName || g.name}</Chip>{!g.active && <Chip tone="muted">Inactivo</Chip>}</>}
         actions={<IconButton icon="trash" label="Borrar juego" danger onClick={remove} />} />
+
+      <GameKpis gameId={id} />
 
       <Tabs label="Apartados del juego">
         {TABS.map(t => (

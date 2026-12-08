@@ -1,30 +1,31 @@
 /* Página de una campaña (D64): sus datos, las horas (con el aviso si la suma de sus aventuras no cuadra),
  * el avance de cada grupo que la juega y su estructura: arcos narrativos (si tiene) y aventuras en orden,
- * con sus partidas. Todo se guarda solo. */
+ * con sus partidas y sus horas, y los botones de cada aventura (nueva partida, subir, bajar, sacar de la
+ * campaña). Cada aventura se abre en su pantalla (D71). Todo se guarda solo. */
 import { useState } from 'preact/hooks';
 import type { Adventure, Saga, WithId } from '@/domain/types';
-import { campaignStatusLabel, CAMPAIGN_STATUS } from '@/domain/campaigns';
-import { hoursCheck, moveItem, newArc, nextOrder, reorder, sagaOrder, sagaProgress, sagaStructure, type SagaBlock } from '@/domain/sagas';
-import { fmtHours, fmtNum, fmtPct, plural } from '@/domain/time';
-import { adventures, campaigns, db, gameById, groupById, loaded, sagaById, sessions } from '@/app/state';
-import { href, navigate } from '@/app/router';
+import { campaignStatusLabel, CAMPAIGN_STATUS, realMin } from '@/domain/campaigns';
+import { hoursCheck, moveItem, newArc, nextOrder, placePatch, reorder, sagaOrder, sagaProgress, sagaStructure, type SagaBlock } from '@/domain/sagas';
+import { fmtHours, fmtNum, fmtPct, fmtRelativeDay, plural } from '@/domain/time';
+import { adventures, campaigns, db, gameById, groupById, loaded, playerName, sagaById, sessions, sessionsOf } from '@/app/state';
+import { href } from '@/app/router';
 import type { BatchOp, Data } from '@/data';
 import { Icon } from '@/ui/Icon';
 import { Chip, Empty, IconButton, Loading, PageHeader } from '@/ui/bits';
 import { Field, NumberInput, TextInput, Toggle } from '@/ui/form';
 import { confirmDialog, done, run } from '@/ui/feedback';
-import { campaignsOfAdventure } from '@/features/campaigns/ops';
 import { NewCampaignDialog } from '@/features/campaigns/CampaignsSection';
 import { statsHref } from '@/features/stats/StatsSection';
-import { AdventureDialog } from './AdventuresTab';
+import { adventureHref, adventureStats, createAdventure } from './AdventurePage';
 
-export function SagaPage({ id }: { id: string }) {
-  const [editing, setEditing] = useState<WithId<Adventure> | { sagaId: string; arcId?: string } | null>(null);
+export function SagaPage({ id, fromGame }: { id: string; fromGame?: boolean }) {
   const [playing, setPlaying] = useState<string | null>(null);
   if (!loaded.value.sagas || !loaded.value.adventures || !loaded.value.campaigns || !loaded.value.sessions) return <Loading />;
   const s = sagaById(id);
   if (!s) return <div class="panel"><Empty icon="book" title="Esta campaña no existe"><a href={href('aventuras')}>Volver a las aventuras</a></Empty></div>;
   const g = gameById(s.gameId);
+  const back = fromGame ? href('juegos', s.gameId, 'aventuras') : href('aventuras');
+  const newAdventure = (arcId?: string) => void createAdventure(s.gameId, { sagaId: s.id, arcId });
   const advs = sagaOrder(s, adventures.value);
   const blocks = sagaStructure(s, adventures.value);
   const save = (patch: Partial<Data<Saga>>) => run(() => db().repos.sagas.update(s.id, patch));
@@ -65,12 +66,12 @@ export function SagaPage({ id }: { id: string }) {
       ...advs.map(a => ({ op: 'update' as const, col: 'adventures' as const, id: a.id, data: { sagaId: undefined, arcId: undefined, order: undefined } })),
       { op: 'delete', col: 'sagas', id: s.id },
     ];
-    if (await done(() => db().batch(ops), 'Campaña borrada')) navigate('aventuras');
+    if (await done(() => db().batch(ops), 'Campaña borrada')) location.hash = back;
   };
 
   return (
     <>
-      <PageHeader back={href('aventuras')} title={s.name}
+      <PageHeader back={back} title={s.name}
         chips={<>
           {g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
           <Chip>Campaña</Chip>
@@ -79,7 +80,7 @@ export function SagaPage({ id }: { id: string }) {
         sub={plural(advs.length, 'aventura', 'aventuras') + (s.source ? ` · ${s.source}` : '')}
         actions={<>
           <a class="btn btn-ghost" href={statsHref('campana', s.id)}><Icon name="stats" size={16} />Estadísticas</a>
-          <button class="btn btn-primary" onClick={() => setEditing({ sagaId: s.id, arcId: s.hasArcs ? s.arcs.at(-1)?.id : undefined })}><Icon name="plus" />Nueva aventura</button>
+          <button class="btn btn-primary" onClick={() => newAdventure(s.hasArcs ? s.arcs.at(-1)?.id : undefined)}><Icon name="plus" />Nueva aventura</button>
           <IconButton icon="trash" label="Borrar campaña" danger onClick={remove} />
         </>} />
 
@@ -107,17 +108,12 @@ export function SagaPage({ id }: { id: string }) {
         <div class="stack">
           {blocks.map((b, i) => (
             <BlockPanel key={b.arc?.id ?? '_'} s={s} b={b} index={i} total={s.arcs.length}
-              onOpen={a => setEditing(a)} onNew={arcId => setEditing({ sagaId: s.id, arcId })} onPlay={a => setPlaying(a)} />
+              onNew={newAdventure} onPlay={a => setPlaying(a)} />
           ))}
         </div>
         {s.hasArcs && <NewArc s={s} />}
       </section>
 
-      {editing && g && (
-        'id' in editing
-          ? <AdventureDialog game={g} adventure={editing} onClose={() => setEditing(null)} />
-          : <AdventureDialog game={g} adventure={null} place={editing} onClose={() => setEditing(null)} />
-      )}
       {playing && <NewCampaignDialog gameId={s.gameId} groupId="" adventureId={playing} onClose={() => setPlaying(null)} />}
     </>
   );
@@ -180,9 +176,9 @@ function GroupsPanel({ s }: { s: WithId<Saga> }) {
 }
 
 /** Un arco (o la campaña sin arcos): su nombre y descripción, y sus aventuras en orden con sus partidas. */
-function BlockPanel({ s, b, index, total, onOpen, onNew, onPlay }: {
+function BlockPanel({ s, b, index, total, onNew, onPlay }: {
   s: WithId<Saga>; b: SagaBlock<WithId<Adventure>>; index: number; total: number;
-  onOpen: (a: WithId<Adventure>) => void; onNew: (arcId?: string) => void; onPlay: (adventureId: string) => void;
+  onNew: (arcId?: string) => void; onPlay: (adventureId: string) => void;
 }) {
   const arc = b.arc;
   const saveArc = (patch: { name?: string; description?: string }) =>
@@ -191,7 +187,7 @@ function BlockPanel({ s, b, index, total, onOpen, onNew, onPlay }: {
   const removeArc = async () => {
     if (!arc) return;
     if (b.adventures.length) {
-      await confirmDialog({ title: 'No se puede quitar', message: 'El arco tiene aventuras: muévelas antes a otro arco (en la ventana de cada aventura) o sácalas de la campaña.', confirm: 'Entendido' });
+      await confirmDialog({ title: 'No se puede quitar', message: 'El arco tiene aventuras: muévelas antes a otro arco (en la pantalla de cada aventura) o sácalas de la campaña.', confirm: 'Entendido' });
       return;
     }
     const ok = await confirmDialog({ title: `¿Quitar el arco «${arc.name}»?`, confirm: 'Quitar', danger: true });
@@ -199,6 +195,15 @@ function BlockPanel({ s, b, index, total, onOpen, onNew, onPlay }: {
   };
   const move = (a: WithId<Adventure>, dir: -1 | 1) =>
     run(() => db().batch(reorder(b.adventures, a.id, dir).map(x => ({ op: 'update' as const, col: 'adventures' as const, id: x.id, data: { order: x.order } }))));
+  /** Saca la aventura de la campaña: pasa a independiente (sus partidas no cambian). */
+  const unassign = async (a: WithId<Adventure>) => {
+    const ok = await confirmDialog({
+      title: `¿Sacar «${a.name}» de la campaña?`,
+      message: 'Pasa a ser una aventura independiente. No se borra nada: ni la aventura ni sus partidas.',
+      confirm: 'Sacar de la campaña',
+    });
+    if (ok) void run(() => db().repos.adventures.update(a.id, placePatch(a, null, undefined, adventures.value)), 'Ahora es una aventura independiente');
+  };
   // aventuras independientes del mismo juego que se pueden meter aquí
   const loose = adventures.value.filter(a => !a.sagaId && a.gameId === s.gameId);
   const addExisting = (id: string) => run(() => db().repos.adventures.update(id, {
@@ -209,39 +214,55 @@ function BlockPanel({ s, b, index, total, onOpen, onNew, onPlay }: {
   return (
     <section class="panel">
       {arc ? (
-        <div class="row wrap" style={{ alignItems: 'flex-start', marginBottom: 'var(--sp-3)' }}>
+        <div class="arc-head">
           <span class="hentry-num" title="Orden del arco">{index + 1}</span>
-          <div class="grow stack-sm">
-            <TextInput class="input-title" value={arc.name} required ariaLabel="Nombre del arco" onCommit={v => saveArc({ name: v })} />
-            <TextInput value={arc.description} placeholder="Descripción del arco (opcional): planteamiento, desarrollo, resolución…" ariaLabel="Descripción del arco" onCommit={v => saveArc({ description: v })} />
+          <TextInput class="input-title arc-name" value={arc.name} required ariaLabel="Nombre del arco" onCommit={v => saveArc({ name: v })} />
+          <TextInput class="arc-desc" value={arc.description} placeholder="Descripción del arco (opcional): planteamiento, desarrollo, resolución…" ariaLabel="Descripción del arco" onCommit={v => saveArc({ description: v })} />
+          <div class="row arc-tools">
+            <IconButton icon="up" label="Subir el arco" disabled={index === 0} onClick={() => void moveArc(-1)} />
+            <IconButton icon="down" label="Bajar el arco" disabled={index >= total - 1} onClick={() => void moveArc(1)} />
+            <IconButton icon="trash" label={`Quitar el arco ${arc.name}`} danger onClick={() => void removeArc()} />
           </div>
-          <IconButton icon="up" label="Subir el arco" disabled={index === 0} onClick={() => void moveArc(-1)} />
-          <IconButton icon="down" label="Bajar el arco" disabled={index >= total - 1} onClick={() => void moveArc(1)} />
-          <IconButton icon="trash" label={`Quitar el arco ${arc.name}`} danger onClick={() => void removeArc()} />
         </div>
       ) : loose2 ? <h3 class="subhead" style={{ marginTop: '0' }}>Sin arco</h3> : null}
 
       {b.adventures.length === 0 ? <p class="muted small">Sin aventuras.</p> : (
         <div class="saga-advs">
           {b.adventures.map((a, i) => {
-            const cs = campaignsOfAdventure(a.id);
+            const { cs, sum } = adventureStats(a.id);
             return (
               <div key={a.id} class="saga-adv">
                 <span class="muted saga-num">{i + 1}</span>
-                <div class="grow">
-                  <button type="button" class="link-btn" onClick={() => onOpen(a)}><b>{a.name}</b></button>
-                  {a.plannedHours != null && <span class="muted small"> · {fmtNum(a.plannedHours)} h</span>}
-                  <div class="row wrap small" style={{ gap: '6px', marginTop: '2px' }}>
-                    {cs.map(c => (
-                      <a key={c.id} href={href('partidas', c.id)} class={`chip ${CAMPAIGN_STATUS.find(x => x.id === c.status)?.tone === 'ok' ? 'chip-ok' : 'chip-muted'}`} title={`Partida «${c.name}»`}>
-                        {c.groupId ? groupById(c.groupId)?.name ?? 'Grupo' : 'Sin grupo'} · {campaignStatusLabel(c.status).toLowerCase()}
-                      </a>
-                    ))}
-                    <button type="button" class="link-btn small" onClick={() => onPlay(a.id)}><Icon name="plus" size={14} />Nueva partida</button>
-                  </div>
+                <div class="grow saga-adv-main">
+                  <a href={adventureHref(a.id)} title="Abrir la aventura"><b>{a.name}</b></a>
+                  <span class="muted small">
+                    {[a.plannedHours != null ? `${fmtNum(a.plannedHours)} h previstas` : 'sin horas previstas',
+                      cs.length ? plural(cs.length, 'partida', 'partidas') : 'sin partidas',
+                      cs.length ? plural(sum.played, 'sesión jugada', 'sesiones jugadas') : '',
+                      sum.withReal ? `${fmtHours(sum.real)} jugadas` : '',
+                      sum.last ? `última ${fmtRelativeDay(sum.last)}` : ''].filter(Boolean).join(' · ')}
+                  </span>
+                  {cs.length > 0 && (
+                    <div class="row wrap small" style={{ gap: '6px' }}>
+                      {cs.map(c => {
+                        const ss = sessionsOf(c.id).filter(x => x.status === 'played');
+                        const min = ss.reduce((m, x) => m + (realMin(x) ?? 0), 0);
+                        return (
+                          <a key={c.id} href={href('partidas', c.id)} class={`chip ${CAMPAIGN_STATUS.find(x => x.id === c.status)?.tone === 'ok' ? 'chip-ok' : 'chip-muted'}`}
+                            title={`Partida «${c.name}» · master ${playerName(c.masterId)}`}>
+                            {c.groupId ? groupById(c.groupId)?.name ?? 'Grupo' : 'Sin grupo'} · {campaignStatusLabel(c.status).toLowerCase()} · {plural(ss.length, 'sesión', 'sesiones')}{min ? ` · ${fmtHours(min)}` : ''}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-                <IconButton icon="up" label={`Subir ${a.name}`} disabled={i === 0} onClick={() => void move(a, -1)} />
-                <IconButton icon="down" label={`Bajar ${a.name}`} disabled={i === b.adventures.length - 1} onClick={() => void move(a, 1)} />
+                <div class="row saga-adv-tools">
+                  <IconButton icon="play" label={`Nueva partida de ${a.name}`} onClick={() => onPlay(a.id)} />
+                  <IconButton icon="up" label={`Subir ${a.name}`} disabled={i === 0} onClick={() => void move(a, -1)} />
+                  <IconButton icon="down" label={`Bajar ${a.name}`} disabled={i === b.adventures.length - 1} onClick={() => void move(a, 1)} />
+                  <IconButton icon="unlink" label={`Sacar ${a.name} de la campaña`} onClick={() => void unassign(a)} />
+                </div>
               </div>
             );
           })}

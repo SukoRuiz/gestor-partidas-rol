@@ -11,6 +11,17 @@ export function matches(text: string, query: string): boolean {
   return normalize(query).split(/\s+/).filter(Boolean).every(w => t.includes(w));
 }
 
+/**
+ * Qué coincide con una búsqueda entre unos nombres relacionados, para explicarlo en la lista:
+ * «aventura «La cripta»» o «aventura «La cripta» y 2 más». null si ninguno coincide (o no hay búsqueda).
+ */
+export function hitLabel(kind: string, names: string[], query: string): string | null {
+  if (!query.trim()) return null;
+  const hit = [...new Set(names.filter(n => n && matches(n, query)))];
+  if (!hit.length) return null;
+  return `${kind} «${hit[0]}»${hit.length > 1 ? ` y ${hit.length - 1} más` : ''}`;
+}
+
 /** Identificador legible a partir de un texto: "Vigor: reserva actual" → "vigor-reserva-actual". */
 export function slugify(s: string): string {
   return normalize(s)

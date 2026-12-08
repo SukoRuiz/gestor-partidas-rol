@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Adventure, Campaign, Character, Saga, Session, WithId } from './types';
-import { hoursCheck, moveItem, newArc, nextAdventure, nextOrder, reorder, sagaOrder, sagaProgress, sagaStructure } from './sagas';
+import { hoursCheck, moveItem, newArc, nextAdventure, nextOrder, placePatch, reorder, sagaOrder, sagaProgress, sagaStructure } from './sagas';
 import { attendedIdsOf, hasAttended, missingMembers, newAdventure, newCampaign, nextCampaignData } from './campaigns';
 
 const adv = (id: string, extra: Partial<Adventure> = {}): WithId<Adventure> => ({ id, ...newAdventure('g1', id), ...extra });
@@ -42,6 +42,19 @@ describe('campañas y arcos (D64)', () => {
     expect(reorder(block, 'c', -1)).toEqual([{ id: 'c', order: 2 }, { id: 'b', order: 3 }]);
     expect(reorder(block, 'a', -1)).toEqual([]);
     expect(moveItem([{ id: 'x' }, { id: 'y' }], 'x', 1)).toEqual([{ id: 'y' }, { id: 'x' }]);
+  });
+
+  it('coloca una aventura en una campaña o arco (al final) y la saca a independiente', () => {
+    // a otro arco: al final de ese arco
+    expect(placePatch(advs[1]!, saga(), 'libro-1', advs)).toEqual({ sagaId: 's1', arcId: 'libro-1', order: 3 });
+    // mismo sitio: conserva su orden
+    expect(placePatch(advs[0]!, saga(), 'libro-1', advs)).toEqual({ sagaId: 's1', arcId: 'libro-1', order: 2 });
+    // arco que no existe: sin arco
+    expect(placePatch(advs[4]!, saga(), 'nada', advs).arcId).toBeUndefined();
+    // campaña sin arcos: sin arco, al final de toda la campaña
+    expect(placePatch(advs[4]!, saga({ hasArcs: false }), 'intro', advs)).toEqual({ sagaId: 's1', arcId: undefined, order: 3 });
+    // fuera de la campaña: se quitan campaña, arco y orden
+    expect(placePatch(advs[0]!, null, undefined, advs)).toEqual({ sagaId: undefined, arcId: undefined, order: undefined });
   });
 
   it('arcos con id estable', () => {

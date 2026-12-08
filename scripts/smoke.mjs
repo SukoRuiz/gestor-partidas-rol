@@ -232,6 +232,20 @@ await check('busca jugadores sin distinguir acentos', async () => {
   await page.getByLabel('Buscar jugador').fill('MARTA');
   await expectText('Marta Ejemplo');
   if (await page.locator('.split-list .item', { hasText: 'Jordi' }).count()) throw new Error('debería filtrar');
+  // el buscador va en la fila de filtros, fuera del panel de la lista
+  if (await page.locator('.split-list input[type=search]').count()) throw new Error('el buscador sigue dentro de la lista');
+  // también por personaje y por grupo, diciendo en qué coincide
+  await page.getByLabel('Buscar jugador').fill('heroina');
+  await page.locator('.split-list .item-hit', { hasText: 'personaje «Heroína»' }).waitFor();
+  await page.getByLabel('Buscar jugador').fill('grupo de prueba');
+  await page.locator('.split-list .item', { hasText: 'Nuevo Prueba' }).getByText('grupo «Grupo de prueba»').waitFor();
+  await page.getByLabel('Buscar jugador').fill('');
+});
+
+await check('grupos: busca por jugador del grupo', async () => {
+  await go('grupos');
+  await page.getByLabel('Buscar grupos').fill('nuevo prueba');
+  await page.locator('.split-list .item', { hasText: 'Grupo de prueba' }).getByText('jugador «Nuevo Prueba»').waitFor();
 });
 
 await check('usuarios: valida antes de dar acceso', async () => {
@@ -448,39 +462,63 @@ await check('fichas: historia de un personaje con sesiones jugadas', async () =>
 });
 
 /* ---------- aventuras, partidas y sesiones ---------- */
-await check('aventuras: la nota antigua pasa a notas de master (puesta al día)', async () => {
-  await go('juegos/demo-g1/aventuras');
-  await page.getByRole('button', { name: /Aventura de ejemplo/ }).click();
-  const d = page.getByRole('dialog');
-  await page.waitForFunction(() => document.querySelector('[role=dialog] textarea[placeholder^="Preparación"]')?.value === 'Nota antigua del master', null, { timeout: 5000 });
-  await d.getByRole('button', { name: 'Cancelar' }).click();
+await check('juego: buscador de juegos por aventura, y cifras bajo el nombre y antes de las pestañas (D71)', async () => {
+  await go('juegos');
+  await page.getByLabel('Buscar juegos').fill('aventura de ejemplo');
+  await page.locator('.card', { hasText: 'Coincide: aventura «Aventura de ejemplo»' }).click();
+  await page.waitForURL(/#\/juegos\/demo-g1$/);
+  const kpis = page.locator('.kpi-row');
+  await kpis.getByText('Sesiones jugadas').waitFor();
+  await kpis.getByText('Horas jugadas').waitFor();
+  const k = await kpis.boundingBox(), t = await page.locator('.tabs').first().boundingBox(), h = await page.locator('.page-header h1').boundingBox();
+  if (!(h.y < k.y && k.y < t.y)) throw new Error('las cifras no están entre el nombre y las pestañas');
 });
 
-await check('aventuras: crea una aventura con un enlace y notas de master', async () => {
+await check('aventuras: la nota antigua pasa a notas de master (puesta al día)', async () => {
+  await go('juegos/demo-g1/aventuras');
+  await page.getByRole('link', { name: /Aventura de ejemplo/ }).click();
+  // la aventura se abre en su pantalla (no en una ventana), con «Volver» a la pestaña del juego
+  await page.waitForURL(/#\/aventuras\/aventura\/[^/]+\/juego$/);
+  if (await page.getByRole('dialog').count()) throw new Error('no debería abrir una ventana');
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Notas de master"]')?.value === 'Nota antigua del master', null, { timeout: 5000 });
+  await page.locator('.kpi-row').getByText('Partidas').waitFor();
+  await page.getByRole('heading', { name: 'Partidas de la aventura' }).waitFor();
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await page.waitForURL(/#\/juegos\/demo-g1\/aventuras$/);
+});
+
+let advUrl = '';
+await check('aventuras: crea una aventura en su pantalla, con un enlace y notas de master (se guardan solos)', async () => {
   await page.goto(`${gameUrl}/aventuras`);
   await page.getByRole('button', { name: 'Nueva aventura' }).click();
-  const d = page.getByRole('dialog');
-  await d.getByLabel('Nombre', { exact: true }).fill('Aventura de prueba');
-  await d.getByLabel('Dirección del enlace nuevo').fill('javascript:alert(1)');
-  await d.getByText('Solo se admiten enlaces web').waitFor();
-  await d.getByLabel('Descripción del enlace nuevo').fill('Guion');
-  await d.getByLabel('Dirección del enlace nuevo').fill('docs.example.com/guion');
-  await d.getByRole('button', { name: 'Añadir', exact: true }).click();
-  const open = d.getByRole('link', { name: 'Abrir Guion' });
+  await page.waitForURL(/#\/aventuras\/aventura\/[^/]+\/juego$/);
+  advUrl = page.url();
+  await fill('Nombre', 'Aventura de prueba');
+  await page.getByRole('heading', { name: 'Aventura de prueba' }).waitFor();
+  await fill('Horas previstas', '12');
+  await page.getByLabel('Dirección del enlace nuevo').fill('javascript:alert(1)');
+  await page.getByText('Solo se admiten enlaces web').waitFor();
+  await page.getByLabel('Descripción del enlace nuevo').fill('Guion');
+  await page.getByLabel('Dirección del enlace nuevo').fill('docs.example.com/guion');
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  const open = page.getByRole('link', { name: 'Abrir Guion' });
+  await open.waitFor();
   if (await open.getAttribute('href') !== 'https://docs.example.com/guion' || await open.getAttribute('target') !== '_blank') throw new Error('enlace mal');
-  await d.getByPlaceholder('Preparación, cambios, ideas…').fill('El villano es el cura');
-  await d.getByRole('button', { name: 'Crear aventura' }).click();
+  await page.getByLabel('Notas de master').fill('El villano es el cura');
+  await page.getByLabel('Notas de master').blur();
+  await page.waitForTimeout(300);
+  // vuelve a entrar: todo está guardado
+  await page.getByRole('link', { name: 'Volver' }).click();
   const card = page.locator('.card', { hasText: 'Aventura de prueba' });
-  await card.waitFor();
+  await card.getByText('12 h previstas').waitFor();
   await card.click();
-  await page.getByRole('dialog').getByRole('link', { name: 'Abrir Guion' }).waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: 'Quitar el enlace Guion' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await card.click();
-  await page.getByRole('dialog').getByText('Aún no hay enlaces').or(page.getByRole('dialog').getByLabel('Dirección del enlace nuevo')).first().waitFor();
-  if (await page.getByRole('dialog').getByRole('link', { name: 'Abrir Guion' }).count()) throw new Error('no se ha quitado el enlace');
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await page.waitForURL(/#\/aventuras\/aventura\/.+/);
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="Notas de master"]')?.value === 'El villano es el cura', null, { timeout: 5000 });
+  await page.getByRole('button', { name: 'Quitar el enlace Guion' }).click();
+  await page.getByText('Aún no hay enlaces').waitFor();
+  await page.reload();
+  await page.getByText('Aún no hay enlaces').waitFor({ timeout: 5000 });
+  if (await page.getByRole('link', { name: 'Abrir Guion' }).count()) throw new Error('no se ha quitado el enlace');
 });
 
 let sagaUrl = '';
@@ -497,19 +535,44 @@ await check('aventuras: crea una campaña con arcos, horas y una aventura (D64)'
   sagaUrl = page.url();
   await page.getByRole('heading', { name: 'Campaña de prueba' }).waitFor();
   await fill('Horas estimadas de la campaña', '50');
+  // «Nueva aventura» abre su pantalla, ya dentro de la campaña
   await page.getByRole('button', { name: 'Nueva aventura', exact: true }).click();
-  const a = page.getByRole('dialog');
-  await a.getByLabel('Nombre', { exact: true }).fill('Capítulo de prueba');
-  await a.getByLabel('Horas previstas').fill('30');
-  await a.getByRole('button', { name: 'Crear aventura' }).click();
-  await a.waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Capítulo de prueba', exact: true }).first().waitFor();
+  await page.waitForURL(/#\/aventuras\/aventura\/[^/]+$/);
+  await fill('Nombre', 'Capítulo de prueba');
+  await fill('Horas previstas', '30');
+  await page.locator('.page-header').getByRole('link', { name: /Campaña de prueba/ }).waitFor();
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await page.waitForURL(/#\/aventuras\/campana\/.+/);
+  await page.locator('.saga-adv').getByRole('link', { name: 'Capítulo de prueba' }).waitFor();
   await expectText('No cuadra');
   await fill('Horas estimadas de la campaña', '30');
   await expectText('Las horas de las aventuras suman el total de la campaña');
   await page.getByLabel('Nombre del arco nuevo').fill('Arco de prueba 2');
   await page.getByRole('button', { name: 'Añadir arco' }).click();
   await page.waitForFunction(() => [...document.querySelectorAll('input[aria-label="Nombre del arco"]')].some(i => i.value === 'Arco de prueba 2'), null, { timeout: 3000 });
+  // nombre y descripción del arco en la misma línea
+  const n = await page.getByLabel('Nombre del arco', { exact: true }).first().boundingBox(), ds = await page.getByLabel('Descripción del arco').first().boundingBox();
+  if (Math.abs(n.y - ds.y) > 12 || ds.x <= n.x) throw new Error('el nombre y la descripción del arco no están en la misma línea');
+});
+
+await check('campaña: botones de cada aventura (nueva partida, subir, bajar y sacar de la campaña)', async () => {
+  await page.goto(sagaUrl);
+  const row = page.locator('.saga-adv', { hasText: 'Capítulo de prueba' });
+  await row.getByRole('button', { name: 'Nueva partida de Capítulo de prueba' }).click();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Nueva partida' }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await row.getByRole('button', { name: 'Subir Capítulo de prueba' }).waitFor();
+  // la aventura de prueba entra en la campaña desde su pantalla y sale con el botón de la fila
+  await page.goto(advUrl);
+  await page.locator('select', { has: page.locator('option', { hasText: '— Aventura independiente —' }) }).selectOption({ label: 'Campaña de prueba' });
+  await page.locator('.page-header').getByRole('link', { name: /Campaña de prueba/ }).click();
+  await page.waitForURL(/#\/aventuras\/campana\/.+/);
+  const row2 = page.locator('.saga-adv', { hasText: 'Aventura de prueba' });
+  await row2.getByRole('button', { name: 'Sacar Aventura de prueba de la campaña' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Sacar de la campaña' }).click();
+  await row2.waitFor({ state: 'detached' });
+  await go('aventuras');
+  await page.locator('section', { has: page.getByRole('heading', { name: 'Aventuras independientes' }) }).getByText('Aventura de prueba').waitFor();
 });
 
 let campaignUrl = '';
@@ -753,6 +816,9 @@ if (process.argv.includes('--player')) {
     await page.getByRole('menuitem', { name: 'Mis datos de contacto' }).click();
     const d = page.getByRole('dialog');
     await page.waitForFunction(() => document.querySelector('[role=dialog] input[type=email]')?.value === 'marta@example.com', null, { timeout: 5000 });
+    // centrada en la pantalla (no pegada arriba, dentro de la barra superior)
+    const box = await d.boundingBox();
+    if (Math.abs(box.y + box.height / 2 - 500) > 40) throw new Error(`ventana no centrada (arriba en ${Math.round(box.y)} px)`);
     await d.getByLabel('Teléfono').fill('611 222 333');
     await d.getByRole('button', { name: 'Guardar' }).click();
     await expectText('Datos de contacto guardados');

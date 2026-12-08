@@ -1,9 +1,10 @@
 /* Aventuras (solo admin y master, D64): campañas y aventuras independientes, con filtros.
- * Una campaña se abre en su página (#/aventuras/campana/<id>); una aventura, en su ventana. */
+ * Una campaña se abre en su pantalla (#/aventuras/campana/<id>) y una aventura en la suya
+ * (#/aventuras/aventura/<id>, D71). Con «/juego» al final, se han abierto desde la pestaña de su juego. */
 import { useState } from 'preact/hooks';
 import type { Adventure, WithId } from '@/domain/types';
 import { newSaga, sagaOrder } from '@/domain/sagas';
-import { fmtNum, plural } from '@/domain/time';
+import { fmtHours, fmtNum, plural } from '@/domain/time';
 import { matches } from '@/domain/text';
 import { adventures, campaigns, db, gameById, games, isStaff, loaded, sagas } from '@/app/state';
 import { href, navigate, route } from '@/app/router';
@@ -11,14 +12,14 @@ import { Icon } from '@/ui/Icon';
 import { Chip, Empty, Loading, ModalClose, PageHeader } from '@/ui/bits';
 import { Toggle } from '@/ui/form';
 import { done } from '@/ui/feedback';
-import { campaignsOfAdventure } from '@/features/campaigns/ops';
-import { AdventureDialog } from './AdventuresTab';
+import { AdventurePage, adventureHref, adventureStats, createAdventure } from './AdventurePage';
 import { SagaPage } from './SagaPage';
 
 export function AdventuresSection() {
   const r = route.value;
   if (!isStaff.value) return <div class="panel"><Empty icon="lock" title="Solo para admin y masters" /></div>;
-  if (r.id === 'campana' && r.rest[0]) return <SagaPage id={r.rest[0]} />;
+  if (r.id === 'campana' && r.rest[0]) return <SagaPage key={r.rest[0]} id={r.rest[0]} fromGame={r.rest[1] === 'juego'} />;
+  if (r.id === 'aventura' && r.rest[0]) return <AdventurePage key={r.rest[0]} id={r.rest[0]} fromGame={r.rest[1] === 'juego'} />;
   return (
     <>
       <PageHeader title="Aventuras" sub="Cada aventura se juega en partidas (un grupo jugando esa aventura). Puede ser independiente o formar parte de una campaña, con arcos narrativos o sin ellos." />
@@ -34,7 +35,6 @@ export function AdventureList({ gameId }: { gameId?: string }) {
   const [q, setQ] = useState('');
   const [fGame, setGame] = useState('');
   const [kind, setKind] = useState<Kind>('');
-  const [editing, setEditing] = useState<WithId<Adventure> | 'new' | null>(null);
   const [creating, setCreating] = useState(false);
   if (!loaded.value.adventures || !loaded.value.sagas || !loaded.value.games) return <Loading />;
   const gid = gameId ?? fGame;
@@ -63,7 +63,7 @@ export function AdventureList({ gameId }: { gameId?: string }) {
         </select>
         <span class="grow" />
         <button class="btn" disabled={!game} onClick={() => setCreating(true)}><Icon name="book" />Nueva campaña</button>
-        <button class="btn btn-primary" disabled={!game} onClick={() => setEditing('new')}><Icon name="plus" />Nueva aventura</button>
+        <button class="btn btn-primary" disabled={!game} onClick={() => game && void createAdventure(game.id, undefined, !!gameId)}><Icon name="plus" />Nueva aventura</button>
       </div>
 
       {showSagas && (
@@ -78,7 +78,7 @@ export function AdventureList({ gameId }: { gameId?: string }) {
                 const advs = sagaOrder(s, adventures.value);
                 const used = new Set(campaigns.value.filter(c => advs.some(a => a.id === c.adventureId)).map(c => c.groupId || ''));
                 return (
-                  <a key={s.id} class="card" href={href('aventuras', 'campana', s.id)}>
+                  <a key={s.id} class="card" href={href('aventuras', 'campana', s.id, gameId ? 'juego' : undefined)}>
                     <span class="card-bar" style={{ background: g?.color }} />
                     <div class="row wrap">
                       {!gameId && g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
@@ -105,38 +105,37 @@ export function AdventureList({ gameId }: { gameId?: string }) {
             <div class="panel"><Empty icon="campaigns" title={q ? 'Ninguna aventura coincide' : 'No hay aventuras independientes'}>
               {!q && 'Crea una con «Nueva aventura» (también se pueden crear al empezar una partida).'}</Empty></div>
           ) : (
-            <div class="cards">{singles.map(a => <AdventureCard key={a.id} a={a} showGame={!gameId} onOpen={() => setEditing(a)} />)}</div>
+            <div class="cards">{singles.map(a => <AdventureCard key={a.id} a={a} showGame={!gameId} fromGame={!!gameId} />)}</div>
           )}
         </section>
       )}
 
-      {editing && game && (
-        <AdventureDialog game={editing === 'new' ? game : gameById(editing.gameId) ?? game} adventure={editing === 'new' ? null : editing}
-          chooseGame={editing === 'new' && !gameId} onClose={() => setEditing(null)} />
-      )}
-      {creating && <NewSagaDialog gameId={firstGame} chooseGame={!gameId} onClose={() => setCreating(false)} />}
+      {creating && <NewSagaDialog gameId={firstGame} chooseGame={!gameId} fromGame={!!gameId} onClose={() => setCreating(false)} />}
     </>
   );
 }
 
-export function AdventureCard({ a, showGame, onOpen }: { a: WithId<Adventure>; showGame?: boolean; onOpen: () => void }) {
+export function AdventureCard({ a, showGame, fromGame }: { a: WithId<Adventure>; showGame?: boolean; fromGame?: boolean }) {
   const g = gameById(a.gameId);
-  const used = campaignsOfAdventure(a.id);
+  const { cs, sum } = adventureStats(a.id);
   return (
-    <button type="button" class="card card-btn" onClick={onOpen}>
+    <a class="card" href={adventureHref(a.id, fromGame)}>
       <span class="card-bar" style={{ background: g?.color }} />
       <div class="row wrap">
         {showGame && g && <Chip color={g.color}>{g.shortName || g.name}</Chip>}
         {a.plannedHours != null && <Chip tone="muted">{fmtNum(a.plannedHours)} h previstas</Chip>}
       </div>
       <h3>{a.name}</h3>
-      <div class="muted small">{used.length ? plural(used.length, 'partida', 'partidas') : 'Sin partidas'}{a.source ? ` · ${a.source}` : ''}</div>
-    </button>
+      <div class="muted small">
+        {cs.length ? [plural(cs.length, 'partida', 'partidas'), plural(sum.played, 'sesión', 'sesiones'), sum.withReal ? `${fmtHours(sum.real)} jugadas` : ''].filter(Boolean).join(' · ') : 'Sin partidas'}
+        {a.source ? ` · ${a.source}` : ''}
+      </div>
+    </a>
   );
 }
 
 /** Crear una campaña (nombre, juego y si tiene arcos); después se completa en su página. */
-function NewSagaDialog({ gameId, chooseGame, onClose }: { gameId: string; chooseGame: boolean; onClose: () => void }) {
+function NewSagaDialog({ gameId, chooseGame, fromGame, onClose }: { gameId: string; chooseGame: boolean; fromGame: boolean; onClose: () => void }) {
   const [gid, setGid] = useState(gameId);
   const [name, setName] = useState('');
   const [arcs, setArcs] = useState(true);
@@ -146,7 +145,7 @@ function NewSagaDialog({ gameId, chooseGame, onClose }: { gameId: string; choose
     const id = db().repos.sagas.newId();
     if (await done(() => db().repos.sagas.create(newSaga(gid, name, arcs), id), 'Campaña creada')) {
       onClose();
-      navigate('aventuras', 'campana', id);
+      navigate('aventuras', 'campana', id, fromGame ? 'juego' : undefined);
     }
   };
   return (

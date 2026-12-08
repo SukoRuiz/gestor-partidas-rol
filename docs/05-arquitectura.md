@@ -78,7 +78,7 @@ GestorPartidasRol/
 │   ├── features/             una carpeta por pantalla/área:
 │   │   ├── games/  layouts/ (editor)  styles/ (estilo de texto)  characters/
 │   │   ├── groups/  players/  users/  settings/ (listas y copia de seguridad)  home/
-│   │   ├── adventures/ (aventuras de un juego)  campaigns/ (partidas, sesiones, asistencia)
+│   │   ├── adventures/ (aventuras y campañas, cada una en su pantalla)  campaigns/ (partidas, sesiones, asistencia)
 │   │   └── stats/ (estadísticas: filtros, cifras, gráficos y tablas)
 │   ├── sheet/                dibujo de la ficha sobre su layout (pantalla, impresión, PDF e imagen)
 │   ├── ui/                   componentes comunes y estilos (variables de diseño en `theme.css`; gráficos SVG en `charts.tsx`)
